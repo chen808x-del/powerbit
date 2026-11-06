@@ -1,5 +1,5 @@
 #define MyAppName "力量举助手"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Personal"
 #define MyAppExeName "powerlifting_tracker.exe"
 
@@ -13,7 +13,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=PowerliftingTracker-Setup-1.0.0
+OutputBaseFilename=PowerliftingTracker-Setup-1.0.1
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

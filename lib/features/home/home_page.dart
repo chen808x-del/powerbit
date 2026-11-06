@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../ai/ai_guard.dart';
 import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
 import '../workout/workout_log.dart';
@@ -129,7 +130,11 @@ class _TodayCard extends ConsumerWidget {
         title: '还没有训练计划',
         description: '先完成目标和身体背景问答，再由 AI 生成周期化计划。',
         button: '制定计划',
-        onPressed: () => context.go('/plan'),
+        onPressed: () async {
+          if (await ensureAiConfigured(context, ref) && context.mounted) {
+            context.push('/plan/setup');
+          }
+        },
       );
     }
 

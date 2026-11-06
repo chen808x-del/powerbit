@@ -46,6 +46,7 @@ class PlanGenerationService {
     required UserProfile profile,
   }) async {
     final config = await _readyConfiguration();
+    final apiKey = (await configurationController.loadApiKey())!;
     final schedule = const PlanScheduleGenerator().generate(
       startDate: draft.startDate,
       mode: draft.scheduleMode,
@@ -54,10 +55,79 @@ class PlanGenerationService {
       weekdays: draft.trainingWeekdays,
       deloadEvery: draft.deloadEvery,
     );
-    final prompt = _buildPlanPrompt(draft, profile, schedule);
-    final raw = await gateway.complete(
+    if (schedule.length <= 10) {
+      final raw = await _requestPlanJson(
+        config: config,
+        apiKey: apiKey,
+        prompt: _buildPlanPrompt(
+          draft,
+          profile,
+          schedule,
+          completeSchedule: schedule,
+        ),
+      );
+      return parseGeneratedPlan(raw, draft, schedule);
+    }
+
+    final sessions = <PlanSession>[];
+    var planName = '${draft.templateName}训练计划';
+    var cycleSummary = '';
+    const batchSize = 6;
+    final totalBatches = (schedule.length / batchSize).ceil();
+    for (var offset = 0; offset < schedule.length; offset += batchSize) {
+      final end = (offset + batchSize).clamp(0, schedule.length).toInt();
+      final batch = schedule.sublist(offset, end);
+      final raw = await _requestPlanJson(
+        config: config,
+        apiKey: apiKey,
+        prompt: _buildPlanPrompt(
+          draft,
+          profile,
+          batch,
+          completeSchedule: schedule,
+          batchIndex: offset ~/ batchSize,
+          totalBatches: totalBatches,
+        ),
+      );
+      final decoded = _decodePlanJson(
+        raw,
+        expectedSessions: batch.length,
+        batchLabel: totalBatches > 1
+            ? '第${offset ~/ batchSize + 1}/$totalBatches批'
+            : '',
+      );
+      if (offset == 0) {
+        planName = decoded['name'] as String? ?? planName;
+        cycleSummary = decoded['cycleSummary'] as String? ?? '';
+      }
+      sessions.addAll(_parseSessions(decoded['sessions'] as List, batch));
+    }
+    final now = DateTime.now().toUtc();
+    return TrainingPlan(
+      id: const Uuid().v4(),
+      name: planName,
+      status: TrainingPlanStatus.pending,
+      weeks: draft.weeks,
+      startDate: draft.startDate,
+      scheduleMode: draft.scheduleMode,
+      trainingDaysPerWeek: draft.trainingDaysPerWeek,
+      trainingWeekdays: draft.trainingWeekdays,
+      deloadEvery: draft.deloadEvery,
+      sessions: sessions,
+      cycleSummary: cycleSummary,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  Future<String> _requestPlanJson({
+    required AiConfigurationState config,
+    required String apiKey,
+    required String prompt,
+  }) {
+    return gateway.complete(
       settings: config.settings,
-      apiKey: (await configurationController.loadApiKey())!,
+      apiKey: apiKey,
       messages: [
         {
           'role': 'system',
@@ -66,8 +136,8 @@ class PlanGenerationService {
         {'role': 'user', 'content': prompt},
       ],
       maxTokens: 8192,
+      requireJson: true,
     );
-    return parseGeneratedPlan(raw, draft, schedule);
   }
 
   Future<TrainingPlan> revisePlan({
@@ -266,8 +336,13 @@ class PlanGenerationService {
     if (start < 0 || end <= start) {
       throw const AiRequestException('AI 没有返回有效的计划JSON');
     }
-    final decoded =
-        jsonDecode(raw.substring(start, end + 1)) as Map<String, dynamic>;
+    Map<String, dynamic> decoded;
+    try {
+      decoded =
+          jsonDecode(raw.substring(start, end + 1)) as Map<String, dynamic>;
+    } on Object {
+      throw const AiRequestException('AI 返回的计划JSON不完整，请重试');
+    }
     final name = decoded['name'] as String? ?? '${draft.templateName}训练计划';
     final summary = decoded['cycleSummary'] as String? ?? '';
     final aiSessions = decoded['sessions'] as List?;
@@ -349,11 +424,109 @@ class PlanGenerationService {
     );
   }
 
+  Map<String, dynamic> _decodePlanJson(
+    String raw, {
+    required int expectedSessions,
+    required String batchLabel,
+  }) {
+    final start = raw.indexOf('{');
+    final end = raw.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+      throw AiRequestException('$batchLabel AI 没有返回有效的计划JSON，请重试或更换模型');
+    }
+    Map<String, dynamic> decoded;
+    try {
+      decoded =
+          jsonDecode(raw.substring(start, end + 1)) as Map<String, dynamic>;
+    } on Object {
+      throw AiRequestException('$batchLabel AI 返回的计划JSON不完整，请重试');
+    }
+    final sessions = decoded['sessions'] as List?;
+    if (sessions == null || sessions.length != expectedSessions) {
+      throw AiRequestException(
+        '$batchLabel AI 返回了${sessions?.length ?? 0}个训练日，预期$expectedSessions个',
+      );
+    }
+    return decoded;
+  }
+
+  List<PlanSession> _parseSessions(
+    List aiSessions,
+    List<ScheduledTrainingDay> schedule,
+  ) {
+    final now = DateTime.now();
+    final sessions = <PlanSession>[];
+    for (var index = 0; index < schedule.length; index++) {
+      final scheduled = schedule[index];
+      final source = aiSessions[index] as Map<String, dynamic>;
+      final exerciseList = source['exercises'] as List?;
+      if (exerciseList == null || exerciseList.isEmpty) {
+        throw AiRequestException('第${scheduled.week}周训练日缺少动作');
+      }
+      final exercises = <PlanExercise>[];
+      for (final rawExercise in exerciseList) {
+        if (rawExercise is! Map<String, dynamic>) {
+          throw const AiRequestException('AI 返回的动作格式无效');
+        }
+        final item = rawExercise;
+        final setList = item['sets'] as List?;
+        if (setList == null || setList.isEmpty) {
+          throw AiRequestException('动作“${item['name']}”缺少组数据');
+        }
+        exercises.add(
+          PlanExercise(
+            id: const Uuid().v4(),
+            name: item['name'] as String? ?? '未命名动作',
+            type: LiftTypeJson.fromString(
+              item['type'] as String? ?? 'accessory',
+            ),
+            notes: item['notes'] as String? ?? '',
+            sets: setList.map((rawSet) {
+              if (rawSet is! Map<String, dynamic>) {
+                throw const AiRequestException('AI 返回的组数据格式无效');
+              }
+              final weight = (rawSet['weightKg'] as num?)?.toDouble();
+              final reps = (rawSet['reps'] as num?)?.toInt();
+              final rpe = (rawSet['rpe'] as num?)?.toDouble();
+              if (weight == null ||
+                  weight < 0 ||
+                  reps == null ||
+                  reps <= 0 ||
+                  rpe == null ||
+                  rpe < 1 ||
+                  rpe > 10) {
+                throw const AiRequestException('AI 返回了无效的重量、次数或RPE');
+              }
+              return PlannedSet(weightKg: weight, reps: reps, rpe: rpe);
+            }).toList(),
+          ),
+        );
+      }
+      sessions.add(
+        PlanSession(
+          id: const Uuid().v4(),
+          week: scheduled.week,
+          date: scheduled.date,
+          isDeload: scheduled.isDeload,
+          phase: source['phase'] as String? ?? '',
+          isLocked: !scheduled.date.isAfter(
+            DateTime(now.year, now.month, now.day),
+          ),
+          exercises: exercises,
+        ),
+      );
+    }
+    return sessions;
+  }
+
   String _buildPlanPrompt(
     PlanDraft draft,
     UserProfile profile,
-    List<ScheduledTrainingDay> schedule,
-  ) {
+    List<ScheduledTrainingDay> schedule, {
+    required List<ScheduledTrainingDay> completeSchedule,
+    int? batchIndex,
+    int? totalBatches,
+  }) {
     final targets = schedule
         .asMap()
         .entries
@@ -362,8 +535,12 @@ class PlanGenerationService {
               '${entry.key + 1}. 第${entry.value.week}周 ${entry.value.date.toIso8601String().substring(0, 10)}${entry.value.isDeload ? '（减载）' : ''}',
         )
         .join('\n');
+    final batchDescription = totalBatches == null || totalBatches <= 1
+        ? '生成完整计划。'
+        : '完整计划共${completeSchedule.length}个训练日。本次生成第${batchIndex! + 1}/$totalBatches批，共${schedule.length}个训练日。';
     return '''
 根据以下信息生成完整力量举计划。
+$batchDescription
 个人：${profile.gender}，${profile.age}岁，身高${profile.heightCm}cm，体重${profile.weightKg}kg。
 任务：周期${draft.cycles.join('、')}；回归期${draft.includeRegression ? '是' : '否'}；${draft.weeks}周；减载${draft.deloadEvery == null ? '不安排' : '每${draft.deloadEvery}周'}。
 最好成绩：深蹲${jsonEncode(draft.squat.toJson())}；卧推${jsonEncode(draft.bench.toJson())}；硬拉${jsonEncode(draft.deadlift.toJson())}。
@@ -372,11 +549,11 @@ class PlanGenerationService {
 当前状态：停训${draft.stoppedTraining ? draft.stopTrainingDuration : '否'}；近期受伤${draft.recentInjury ? '${draft.recentInjuryTime}，${draft.recentInjuryFeeling}，${draft.recentInjuryDescription}' : '否'}；近2周比赛${draft.competedRecently ? '是' : '否'}。
 条件：每周${draft.trainingDaysPerWeek}练；每次${draft.sessionMinutes >= 120 ? '90分钟以上' : '${draft.sessionMinutes}分钟'}；睡眠${draft.sleep}；压力${draft.stress}。
 模板：${draft.templateName}。
-必须按以下训练日顺序输出，共${schedule.length}个：
+本次必须按以下训练日顺序输出，共${schedule.length}个：
 $targets
 只返回如下结构JSON：
 {"name":"计划名称","cycleSummary":"周期说明","sessions":[{"phase":"阶段","exercises":[{"name":"深蹲","type":"squat|bench|deadlift|accessory","notes":"","sets":[{"weightKg":100,"reps":5,"rpe":8}]}]}]}
-sessions数组长度必须等于训练日数量，并按上面顺序一一对应。每组正式训练都要给出重量、次数和RPE。
+sessions数组长度必须严格等于${schedule.length}，并按上面顺序一一对应。每组正式训练都要给出重量、次数和RPE。不要输出Markdown。
 ''';
   }
 

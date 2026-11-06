@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../ai/ai_guard.dart';
 import 'plan_models.dart';
 import 'plan_repository.dart';
 import 'training_plan.dart';
@@ -46,10 +47,12 @@ class PlanPage extends ConsumerWidget {
                       const Center(child: CircularProgressIndicator()),
                   error: (error, stackTrace) => Text('读取草稿失败：$error'),
                   data: (value) => value == null
-                      ? _NewPlanCard(onStart: () => context.push('/plan/setup'))
+                      ? _NewPlanCard(
+                          onStart: () => _openPlanSetup(context, ref),
+                        )
                       : _DraftCard(
                           draft: value,
-                          onContinue: () => context.push('/plan/setup'),
+                          onContinue: () => _openPlanSetup(context, ref),
                           onDiscard: () => _discardDraft(context, ref),
                         ),
                 )
@@ -58,13 +61,13 @@ class PlanPage extends ConsumerWidget {
                     _ActivePlanCard(
                       plan: plan,
                       onView: () => context.push('/plan/preview'),
-                      onNewPlan: () => _startNewPlan(context, plan),
+                      onNewPlan: () => _startNewPlan(context, ref, plan),
                     ),
                     if (draft.value != null) ...[
                       const SizedBox(height: 16),
                       _DraftCard(
                         draft: draft.value!,
-                        onContinue: () => context.push('/plan/setup'),
+                        onContinue: () => _openPlanSetup(context, ref),
                         onDiscard: () => _discardDraft(context, ref),
                       ),
                     ],
@@ -98,7 +101,11 @@ class PlanPage extends ConsumerWidget {
     }
   }
 
-  Future<void> _startNewPlan(BuildContext context, TrainingPlan current) async {
+  Future<void> _startNewPlan(
+    BuildContext context,
+    WidgetRef ref,
+    TrainingPlan current,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -117,6 +124,12 @@ class PlanPage extends ConsumerWidget {
       ),
     );
     if (confirmed == true && context.mounted) {
+      await _openPlanSetup(context, ref);
+    }
+  }
+
+  Future<void> _openPlanSetup(BuildContext context, WidgetRef ref) async {
+    if (await ensureAiConfigured(context, ref) && context.mounted) {
       context.push('/plan/setup');
     }
   }

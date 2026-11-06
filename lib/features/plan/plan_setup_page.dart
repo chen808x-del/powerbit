@@ -33,14 +33,8 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
   ];
 
   final _squatWeight = TextEditingController();
-  final _squatReps = TextEditingController();
-  final _squatRpe = TextEditingController();
   final _benchWeight = TextEditingController();
-  final _benchReps = TextEditingController();
-  final _benchRpe = TextEditingController();
   final _deadliftWeight = TextEditingController();
-  final _deadliftReps = TextEditingController();
-  final _deadliftRpe = TextEditingController();
   final _recentInjuryDescription = TextEditingController();
   final _stopDays = TextEditingController(text: '1');
   final _templateCorrection = TextEditingController();
@@ -66,14 +60,8 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
   void dispose() {
     for (final controller in [
       _squatWeight,
-      _squatReps,
-      _squatRpe,
       _benchWeight,
-      _benchReps,
-      _benchRpe,
       _deadliftWeight,
-      _deadliftReps,
-      _deadliftRpe,
       _recentInjuryDescription,
       _stopDays,
       _templateCorrection,
@@ -98,14 +86,8 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
 
   void _setLiftControllers(PlanDraft draft) {
     _squatWeight.text = _formatNumber(draft.squat.weightKg);
-    _squatReps.text = draft.squat.reps.toString();
-    _squatRpe.text = _formatNumber(draft.squat.rpe);
     _benchWeight.text = _formatNumber(draft.bench.weightKg);
-    _benchReps.text = draft.bench.reps.toString();
-    _benchRpe.text = _formatNumber(draft.bench.rpe);
     _deadliftWeight.text = _formatNumber(draft.deadlift.weightKg);
-    _deadliftReps.text = draft.deadlift.reps.toString();
-    _deadliftRpe.text = _formatNumber(draft.deadlift.rpe);
   }
 
   @override
@@ -118,38 +100,78 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
       appBar: AppBar(
         title: Text(_stepTitles[_step]),
         leading: IconButton(
-          onPressed: _goBack,
+          tooltip: '返回首页',
+          onPressed: _generating ? null : _goHome,
           icon: const Icon(Icons.arrow_back),
         ),
       ),
-      body: Column(
+      body: Stack(
         children: [
-          LinearProgressIndicator(
-            value: (_step + 1) / _stepTitles.length,
-            minHeight: 4,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: Row(
-              children: [
-                Text(
-                  '步骤 ${_step + 1} / ${_stepTitles.length}',
-                  style: Theme.of(context).textTheme.labelLarge,
+          Column(
+            children: [
+              LinearProgressIndicator(
+                value: (_step + 1) / _stepTitles.length,
+                minHeight: 4,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Row(
+                  children: [
+                    Text(
+                      '步骤 ${_step + 1} / ${_stepTitles.length}',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const Spacer(),
+                    const Text(
+                      '已自动保存草稿',
+                      style: TextStyle(color: AppColors.steel, fontSize: 12),
+                    ),
+                  ],
                 ),
-                const Spacer(),
-                const Text(
-                  '已自动保存草稿',
-                  style: TextStyle(color: AppColors.steel, fontSize: 12),
+              ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: KeyedSubtree(
+                    key: ValueKey(_step),
+                    child: _buildStep(),
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: KeyedSubtree(key: ValueKey(_step), child: _buildStep()),
+          if (_generating)
+            const Positioned.fill(
+              child: ColoredBox(
+                color: Color(0x99000000),
+                child: Center(
+                  child: Card(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 28,
+                        vertical: 24,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 18),
+                          Text(
+                            '计划生成中，请耐心等待',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          SizedBox(height: 6),
+                          Text('请勿关闭页面'),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -159,7 +181,7 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
             if (_step > 0)
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _goBack,
+                  onPressed: _previousStep,
                   child: const Text('上一步'),
                 ),
               ),
@@ -236,13 +258,14 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
           ),
         const SizedBox(height: 12),
         Card(
-          child: SwitchListTile(
+          child: CheckboxListTile(
             title: const Text('包含回归期'),
             subtitle: const Text('在停训或伤病后逐步恢复训练负荷'),
             value: _draft.includeRegression,
             onChanged: (value) {
-              _update(_draft.copyWith(includeRegression: value));
+              _update(_draft.copyWith(includeRegression: value ?? false));
             },
+            controlAffinity: ListTileControlAffinity.trailing,
           ),
         ),
       ],
@@ -362,27 +385,33 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
           styles: const ['低杆', '高杠'],
           selectedStyle: _draft.squat.style,
           weight: _squatWeight,
-          reps: _squatReps,
-          rpe: _squatRpe,
+          reps: _draft.squat.reps,
+          rpe: _draft.squat.rpe,
           onStyleChanged: (style) => _updateLift('squat', style: style),
+          onRepsChanged: (reps) => _updateLift('squat', reps: reps),
+          onRpeChanged: (rpe) => _updateLift('squat', rpe: rpe),
         ),
         _LiftEditor(
           title: '卧推',
           styles: const ['宽握', '窄握'],
           selectedStyle: _draft.bench.style,
           weight: _benchWeight,
-          reps: _benchReps,
-          rpe: _benchRpe,
+          reps: _draft.bench.reps,
+          rpe: _draft.bench.rpe,
           onStyleChanged: (style) => _updateLift('bench', style: style),
+          onRepsChanged: (reps) => _updateLift('bench', reps: reps),
+          onRpeChanged: (rpe) => _updateLift('bench', rpe: rpe),
         ),
         _LiftEditor(
           title: '硬拉',
           styles: const ['传统', '相扑'],
           selectedStyle: _draft.deadlift.style,
           weight: _deadliftWeight,
-          reps: _deadliftReps,
-          rpe: _deadliftRpe,
+          reps: _draft.deadlift.reps,
+          rpe: _draft.deadlift.rpe,
           onStyleChanged: (style) => _updateLift('deadlift', style: style),
+          onRepsChanged: (reps) => _updateLift('deadlift', reps: reps),
+          onRpeChanged: (rpe) => _updateLift('deadlift', rpe: rpe),
         ),
       ],
     );
@@ -562,12 +591,13 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
         ),
         const SizedBox(height: 4),
         Card(
-          child: SwitchListTile(
+          child: CheckboxListTile(
             title: const Text('近2周是否比过赛？'),
             value: _draft.competedRecently,
             onChanged: (value) {
-              _update(_draft.copyWith(competedRecently: value));
+              _update(_draft.copyWith(competedRecently: value ?? false));
             },
+            controlAffinity: ListTileControlAffinity.trailing,
           ),
         ),
       ],
@@ -997,29 +1027,13 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
     setState(() => _draft = draft);
   }
 
-  void _updateLift(String lift, {String? style}) {
+  void _updateLift(String lift, {String? style, int? reps, double? rpe}) {
     final weight = double.tryParse(
       (lift == 'squat'
               ? _squatWeight
               : lift == 'bench'
               ? _benchWeight
               : _deadliftWeight)
-          .text,
-    );
-    final reps = int.tryParse(
-      (lift == 'squat'
-              ? _squatReps
-              : lift == 'bench'
-              ? _benchReps
-              : _deadliftReps)
-          .text,
-    );
-    final rpe = double.tryParse(
-      (lift == 'squat'
-              ? _squatRpe
-              : lift == 'bench'
-              ? _benchRpe
-              : _deadliftRpe)
           .text,
     );
     final current = switch (lift) {
@@ -1120,13 +1134,13 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
     }
   }
 
-  Future<void> _goBack() async {
-    if (_step == 0) {
-      await ref.read(planDraftProvider.notifier).save(_draft);
-      if (mounted) context.pop();
-      return;
-    }
+  void _previousStep() {
     setState(() => _step--);
+  }
+
+  Future<void> _goHome() async {
+    await ref.read(planDraftProvider.notifier).save(_draft);
+    if (mounted) context.go('/');
   }
 
   Future<void> _next() async {
@@ -1194,10 +1208,14 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
           _message('请先完善个人资料');
           return false;
         }
-        if (!_validLift(_squatWeight, _squatReps, _squatRpe) ||
-            !_validLift(_benchWeight, _benchReps, _benchRpe) ||
-            !_validLift(_deadliftWeight, _deadliftReps, _deadliftRpe)) {
-          _message('请填写有效的重量、次数和1到10之间的RPE');
+        if (!_validLift(_squatWeight, _draft.squat.reps, _draft.squat.rpe) ||
+            !_validLift(_benchWeight, _draft.bench.reps, _draft.bench.rpe) ||
+            !_validLift(
+              _deadliftWeight,
+              _draft.deadlift.reps,
+              _draft.deadlift.rpe,
+            )) {
+          _message('请填写有效重量，并选择次数和RPE');
           return false;
         }
         _updateLift('squat');
@@ -1247,21 +1265,15 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
     return true;
   }
 
-  bool _validLift(
-    TextEditingController weight,
-    TextEditingController reps,
-    TextEditingController rpe,
-  ) {
+  bool _validLift(TextEditingController weight, int reps, double rpe) {
     final w = double.tryParse(weight.text);
-    final r = int.tryParse(reps.text);
-    final p = double.tryParse(rpe.text);
     return w != null &&
         w > 0 &&
-        r != null &&
-        r > 0 &&
-        p != null &&
-        p >= 1 &&
-        p <= 10;
+        reps >= 1 &&
+        reps <= 15 &&
+        rpe >= 1 &&
+        rpe <= 10 &&
+        ((rpe * 2).roundToDouble() == rpe * 2);
   }
 
   Future<String?> _askText({
@@ -1317,15 +1329,19 @@ class _LiftEditor extends StatelessWidget {
     required this.reps,
     required this.rpe,
     required this.onStyleChanged,
+    required this.onRepsChanged,
+    required this.onRpeChanged,
   });
 
   final String title;
   final List<String> styles;
   final String selectedStyle;
   final TextEditingController weight;
-  final TextEditingController reps;
-  final TextEditingController rpe;
+  final int reps;
+  final double rpe;
   final ValueChanged<String> onStyleChanged;
+  final ValueChanged<int> onRepsChanged;
+  final ValueChanged<double> onRpeChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1369,20 +1385,35 @@ class _LiftEditor extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: TextFormField(
-                    controller: reps,
-                    keyboardType: TextInputType.number,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: reps,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: '次数'),
+                    items: [
+                      for (var value = 1; value <= 15; value++)
+                        DropdownMenuItem(value: value, child: Text('$value')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) onRepsChanged(value);
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: TextFormField(
-                    controller: rpe,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
+                  child: DropdownButtonFormField<double>(
+                    initialValue: rpe,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'RPE'),
+                    items: [
+                      for (var half = 1; half <= 20; half++)
+                        DropdownMenuItem(
+                          value: half / 2,
+                          child: Text(_formatRpe(half / 2)),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) onRpeChanged(value);
+                    },
                   ),
                 ),
               ],
@@ -1391,6 +1422,12 @@ class _LiftEditor extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  static String _formatRpe(double value) {
+    return value == value.roundToDouble()
+        ? value.toInt().toString()
+        : value.toStringAsFixed(1);
   }
 }
 
@@ -1441,33 +1478,24 @@ class _YesNoSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('否')),
-                    ButtonSegment(value: true, label: Text('是')),
-                  ],
-                  selected: {value},
-                  onSelectionChanged: (selection) {
-                    onChanged(selection.first);
-                  },
-                ),
-              ],
+      child: Column(
+        children: [
+          CheckboxListTile(
+            title: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            ?child,
-          ],
-        ),
+            subtitle: const Text('勾选表示“是”'),
+            value: value,
+            onChanged: (selected) => onChanged(selected ?? false),
+            controlAffinity: ListTileControlAffinity.trailing,
+          ),
+          if (child != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: child,
+            ),
+        ],
       ),
     );
   }

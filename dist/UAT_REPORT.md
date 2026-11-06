@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-06
-- Version: 1.0.0
-- Build: 1
+- Version: 1.0.1
+- Build: 2
 
 ## Automated verification
 
@@ -10,13 +10,14 @@
 | --- | --- |
 | Dart formatting | Passed, no changes |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 45 tests |
+| `flutter test` | Passed, 50 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
 | Windows installer | Passed; silent per-user install and installed-app launch |
 | Windows first-run database creation | Passed; local SQLite database created |
 | Windows automatic recovery point | Passed |
+| Bundled SQLite native libraries | Passed; Android ARMv7/ARM64/x86_64 and Windows DLL present |
 | APK signature verification | Passed with APK Signature Scheme v2; personal sideload certificate is the Android debug signer |
 | APK package metadata | Passed; package and Chinese app label present |
 
@@ -30,6 +31,8 @@
 - Candidate and active plan editing permissions.
 - Workout resume, performed sets, completion feeling and comment.
 - RPE adjustment response parsing.
+- DeepSeek thinking-mode disablement, forced JSON output and truncated-output handling.
+- Long plans split into bounded AI batches.
 - Historical volume and estimated 1RM calculations.
 - Cycle review unlock policy.
 - Real local HTTP pairing, synchronization and conflict detection.
@@ -56,8 +59,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.0.apk`
-- `dist/PowerliftingTracker-Setup-1.0.0.exe`
+- `dist/powerlifting-assistant-1.0.1.apk`
+- `dist/PowerliftingTracker-Setup-1.0.1.exe`
 
 ## Build commands
 

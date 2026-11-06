@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:powerlifting_tracker/app.dart';
 import 'package:powerlifting_tracker/core/storage/local_database.dart';
+import 'package:powerlifting_tracker/core/storage/secret_store.dart';
+import 'package:powerlifting_tracker/features/ai/ai_settings.dart';
 import 'package:powerlifting_tracker/features/plan/plan_models.dart';
 import 'package:powerlifting_tracker/features/plan/training_plan.dart';
 import 'package:powerlifting_tracker/features/profile/user_profile.dart';
@@ -18,9 +20,24 @@ void main() {
     database.close();
   });
 
-  Widget testApp() {
+  Widget testApp({bool aiReady = false}) {
+    final memorySecrets = MemorySecretStore();
+    if (aiReady) {
+      database.putRecord(
+        id: AiSettings.recordId,
+        kind: AiSettings.recordKind,
+        payload: const AiSettings(
+          endpoint: 'https://api.deepseek.com/chat/completions',
+          model: 'deepseek-flash',
+        ).toJson(),
+      );
+      memorySecrets.value = 'test-api-key';
+    }
     return ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(database)],
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        secretStoreProvider.overrideWithValue(memorySecrets),
+      ],
       child: const PowerliftingApp(),
     );
   }
@@ -94,7 +111,7 @@ void main() {
   testWidgets('opens the plan wizard and saves a draft after the first step', (
     tester,
   ) async {
-    await tester.pumpWidget(testApp());
+    await tester.pumpWidget(testApp(aiReady: true));
     await tester.pumpAndSettle();
     await tester.tap(find.text('计划').last);
     await tester.pumpAndSettle();
@@ -110,11 +127,69 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.arrow_back));
-    await tester.pumpAndSettle();
 
     expect(database.getRecord('current'), isNotNull);
-    expect(find.text('计划草稿已保存'), findsOneWidget);
+    expect(find.text('快捷入口'), findsOneWidget);
+  });
+
+  testWidgets('requires AI configuration before creating a plan', (
+    tester,
+  ) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('计划').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '制定计划'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('请先接入 AI'), findsOneWidget);
+    await tester.tap(find.text('去接入 API'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI 接入设置'), findsOneWidget);
+    expect(find.text('服务地址'), findsOneWidget);
+  });
+
+  testWidgets('uses checkboxes and bounded dropdowns in plan setup', (
+    tester,
+  ) async {
+    database.putRecord(
+      id: UserProfile.recordId,
+      kind: UserProfile.recordKind,
+      payload: UserProfile(
+        birthDate: DateTime(1995, 6, 15),
+        gender: '男',
+        heightCm: 178,
+        weightKg: 82,
+      ).toJson(),
+    );
+    await tester.pumpWidget(testApp(aiReady: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('计划').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '制定计划'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(CheckboxListTile, '包含回归期'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is DropdownButtonFormField<int>,
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is DropdownButtonFormField<double>,
+      ),
+      findsWidgets,
+    );
   });
 
   testWidgets('shows the active plan and opens its preview', (tester) async {

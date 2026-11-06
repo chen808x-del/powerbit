@@ -187,4 +187,89 @@ void main() {
       throwsA(isA<AiRequestException>()),
     );
   });
+
+  test('splits a long plan into bounded JSON batches', () async {
+    final draft = PlanDraft(
+      weeks: 4,
+      trainingDaysPerWeek: 3,
+      trainingWeekdays: {1, 3, 5},
+      templateExplanationConfirmed: true,
+    );
+    final profile = UserProfile(
+      birthDate: DateTime(1995, 1, 1),
+      gender: '男',
+      heightCm: 180,
+      weightKg: 85,
+    );
+    var requestCount = 0;
+    final client = MockClient((request) async {
+      requestCount++;
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['thinking'], {'type': 'disabled'});
+      expect(body['response_format'], {'type': 'json_object'});
+      final messages = body['messages'] as List;
+      final prompt = (messages.last as Map)['content'] as String;
+      final expected = int.parse(
+        RegExp(r'sessions数组长度必须严格等于(\d+)').firstMatch(prompt)!.group(1)!,
+      );
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {
+                  'content': jsonEncode({
+                    'name': '分批计划',
+                    'cycleSummary': '测试',
+                    'sessions': [
+                      for (var index = 0; index < expected; index++)
+                        {
+                          'phase': '储备期',
+                          'exercises': [
+                            {
+                              'name': '深蹲',
+                              'type': 'squat',
+                              'sets': [
+                                {'weightKg': 100, 'reps': 5, 'rpe': 8},
+                              ],
+                            },
+                          ],
+                        },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+        ),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        secretStoreProvider.overrideWithValue(secrets),
+        aiHttpClientProvider.overrideWithValue(client),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(aiConfigurationProvider.future);
+    await container
+        .read(aiConfigurationProvider.notifier)
+        .save(
+          endpoint: 'https://api.deepseek.com/chat/completions',
+          model: 'deepseek-flash',
+          apiKey: 'secret',
+        );
+
+    final plan = await container
+        .read(planGenerationServiceProvider)
+        .generatePlan(draft: draft, profile: profile);
+
+    expect(plan.sessions, hasLength(12));
+    expect(requestCount, 2);
+    expect(plan.name, '分批计划');
+  });
 }

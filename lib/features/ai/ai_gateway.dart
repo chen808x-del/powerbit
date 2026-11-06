@@ -44,6 +44,7 @@ class AiGateway {
     required String apiKey,
     required List<Map<String, dynamic>> messages,
     int maxTokens = 4096,
+    bool requireJson = false,
   }) async {
     if (!settings.isConfigured) {
       throw const AiRequestException('请先配置 AI 服务地址和模型');
@@ -52,6 +53,22 @@ class AiGateway {
       throw const AiRequestException('请先配置 API Key');
     }
     final uri = normalizeChatEndpoint(settings.endpoint);
+    final isDeepSeek = uri.host.toLowerCase() == 'api.deepseek.com';
+    final payload = <String, dynamic>{
+      'model': settings.model,
+      'messages': messages,
+      'temperature': 0.2,
+      'max_tokens': maxTokens,
+    };
+    if (isDeepSeek) {
+      // Structured coaching output does not need reasoning tokens, which can
+      // otherwise consume the output budget and leave truncated JSON.
+      payload['thinking'] = {'type': 'disabled'};
+      payload['reasoning_effort'] = 'none';
+      if (requireJson) {
+        payload['response_format'] = {'type': 'json_object'};
+      }
+    }
     http.Response response;
     try {
       response = await client
@@ -61,12 +78,7 @@ class AiGateway {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $apiKey',
             },
-            body: jsonEncode({
-              'model': settings.model,
-              'messages': messages,
-              'temperature': 0.2,
-              'max_tokens': maxTokens,
-            }),
+            body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 100));
     } on Exception catch (error) {
@@ -90,6 +102,9 @@ class AiGateway {
     try {
       final choices = body['choices'] as List;
       final message = choices.first as Map<String, dynamic>;
+      if (requireJson && message['finish_reason'] == 'length') {
+        throw const AiRequestException('AI 输出达到长度上限，计划内容被截断');
+      }
       final content = message['message'] as Map<String, dynamic>;
       final text = content['content'];
       if (text is String) return text;
@@ -100,6 +115,8 @@ class AiGateway {
             .whereType<String>()
             .join();
       }
+    } on AiRequestException {
+      rethrow;
     } on Object {
       // Fall through to the user-facing error below.
     }

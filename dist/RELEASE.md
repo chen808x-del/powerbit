@@ -34,6 +34,7 @@ flutter build windows --release
 - 服务地址可填写基础地址或完整的 `/chat/completions` 地址。
 - 自定义模板包含图片时，所选模型必须支持图片输入。
 - API Key 只保存在本机安全存储，不写入业务数据库和默认备份。
+- DeepSeek 推荐填写 `https://api.deepseek.com/chat/completions`，模型使用 `deepseek-flash`。
 
 ## 设备同步
 
