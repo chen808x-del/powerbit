@@ -1,0 +1,243 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:powerlifting_tracker/app.dart';
+import 'package:powerlifting_tracker/core/storage/local_database.dart';
+import 'package:powerlifting_tracker/features/plan/plan_models.dart';
+import 'package:powerlifting_tracker/features/plan/training_plan.dart';
+import 'package:powerlifting_tracker/features/profile/user_profile.dart';
+
+void main() {
+  late LocalDatabase database;
+
+  setUp(() {
+    database = LocalDatabase.inMemory();
+  });
+
+  tearDown(() {
+    database.close();
+  });
+
+  Widget testApp() {
+    return ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(database)],
+      child: const PowerliftingApp(),
+    );
+  }
+
+  testWidgets('launches on the home dashboard', (tester) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('力量举助手'), findsOneWidget);
+    expect(find.text('还没有训练计划'), findsOneWidget);
+    expect(find.text('制定计划'), findsOneWidget);
+  });
+
+  testWidgets('navigates through all four primary sections', (tester) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+
+    await tester.tap(find.text('计划').last);
+    await tester.pumpAndSettle();
+    expect(find.text('当前没有执行中的计划'), findsOneWidget);
+
+    await tester.tap(find.text('日志').last);
+    await tester.pumpAndSettle();
+    expect(find.text('历史'), findsOneWidget);
+    expect(find.text('统计'), findsOneWidget);
+
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    expect(find.text('AI 接入设置'), findsOneWidget);
+    expect(find.text('完善个人资料'), findsOneWidget);
+
+    await tester.tap(find.text('首页').last);
+    await tester.pumpAndSettle();
+    expect(find.text('快捷入口'), findsOneWidget);
+  });
+
+  testWidgets('edits and saves a complete profile', (tester) async {
+    database.putRecord(
+      id: UserProfile.recordId,
+      kind: UserProfile.recordKind,
+      payload: UserProfile(
+        birthDate: DateTime(1995, 6, 15),
+        gender: '男',
+        heightCm: 178,
+        weightKg: 82,
+      ).toJson(),
+    );
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('178 cm'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextFormField, '身高'), '180');
+    await tester.tap(find.widgetWithText(FilledButton, '保存资料'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('180 cm'), findsOneWidget);
+    final stored = UserProfile.fromJson(
+      database.getRecord(UserProfile.recordId)!.payload,
+    );
+    expect(stored.heightCm, 180);
+  });
+
+  testWidgets('opens the plan wizard and saves a draft after the first step', (
+    tester,
+  ) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('计划').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '制定计划'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('训练需要包含哪些周期？'), findsOneWidget);
+    expect(find.text('储备期'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+    await tester.pumpAndSettle();
+    expect(find.text('你希望设计几周的训练计划？'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+
+    expect(database.getRecord('current'), isNotNull);
+    expect(find.text('计划草稿已保存'), findsOneWidget);
+  });
+
+  testWidgets('shows the active plan and opens its preview', (tester) async {
+    final start = DateTime.now().add(const Duration(days: 1));
+    final schedule = const PlanScheduleGenerator().generate(
+      startDate: start,
+      mode: PlanScheduleMode.interval,
+      weeks: 4,
+      trainingDaysPerWeek: 1,
+      weekdays: {},
+    );
+    final now = DateTime.now().toUtc();
+    final plan = TrainingPlan(
+      id: 'active-plan',
+      name: '四周启动计划',
+      status: TrainingPlanStatus.active,
+      weeks: 4,
+      startDate: start,
+      scheduleMode: PlanScheduleMode.interval,
+      trainingDaysPerWeek: 1,
+      trainingWeekdays: const {},
+      deloadEvery: null,
+      cycleSummary: '逐步建立训练容量',
+      createdAt: now,
+      updatedAt: now,
+      sessions: [
+        for (var index = 0; index < schedule.length; index++)
+          PlanSession(
+            id: 'active-session-$index',
+            week: schedule[index].week,
+            date: schedule[index].date,
+            isDeload: false,
+            exercises: const [
+              PlanExercise(
+                id: 'active-squat',
+                name: '深蹲',
+                type: LiftType.squat,
+                sets: [PlannedSet(weightKg: 100, reps: 5, rpe: 8)],
+              ),
+            ],
+          ),
+      ],
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('计划').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('四周启动计划'), findsOneWidget);
+    await tester.tap(find.text('查看完整计划'));
+    await tester.pumpAndSettle();
+    expect(find.text('计划预览'), findsOneWidget);
+    expect(find.text('第1周'), findsOneWidget);
+    expect(find.text('深蹲'), findsOneWidget);
+  });
+
+  testWidgets('starts today workout and saves a completed set', (tester) async {
+    final today = DateTime.now();
+    final session = PlanSession(
+      id: 'today-session',
+      week: 1,
+      date: today,
+      isDeload: false,
+      exercises: const [
+        PlanExercise(
+          id: 'today-squat',
+          name: '深蹲',
+          type: LiftType.squat,
+          sets: [PlannedSet(weightKg: 100, reps: 5, rpe: 8)],
+        ),
+      ],
+    );
+    final now = DateTime.now().toUtc();
+    final plan = TrainingPlan(
+      id: 'today-plan',
+      name: '今日计划',
+      status: TrainingPlanStatus.active,
+      weeks: 4,
+      startDate: today,
+      scheduleMode: PlanScheduleMode.interval,
+      trainingDaysPerWeek: 1,
+      trainingWeekdays: const {},
+      deloadEvery: null,
+      cycleSummary: '',
+      createdAt: now,
+      updatedAt: now,
+      sessions: [session],
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    expect(find.text('开始今天训练'), findsOneWidget);
+
+    await tester.tap(find.text('开始今天训练'));
+    await tester.pumpAndSettle();
+    expect(find.text('深蹲'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.check_circle_outline));
+    await tester.pumpAndSettle();
+
+    final record = database.getRecord('workout_today-session');
+    expect(record, isNotNull);
+    expect(record!.payload['exercises'], isA<List>());
+
+    await tester.tap(find.widgetWithText(FilledButton, '完成训练'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('中等'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('否'));
+    await tester.pumpAndSettle();
+
+    final completed = database.getRecord('workout_today-session')!;
+    expect(completed.payload['status'], 'completed');
+    expect(completed.payload['feeling'], 'medium');
+  });
+}
