@@ -20,6 +20,7 @@ class GeneratedPlanPage extends ConsumerStatefulWidget {
 
 class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
   bool _busy = false;
+  final Set<int> _expandedWeeks = {1};
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +39,16 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
                     onActivate: _activate,
                     onAiEdit: _aiEdit,
                     onManualEdit: _manualEdit,
+                    expandedWeeks: _expandedWeeks,
+                    onWeekExpansionChanged: (week, expanded) {
+                      setState(() {
+                        if (expanded) {
+                          _expandedWeeks.add(week);
+                        } else {
+                          _expandedWeeks.remove(week);
+                        }
+                      });
+                    },
                   ),
                   if (_busy)
                     const ColoredBox(
@@ -218,12 +229,16 @@ class _PlanReview extends StatelessWidget {
     required this.onActivate,
     required this.onAiEdit,
     required this.onManualEdit,
+    required this.expandedWeeks,
+    required this.onWeekExpansionChanged,
   });
 
   final TrainingPlan plan;
   final ValueChanged<TrainingPlan> onActivate;
   final ValueChanged<TrainingPlan> onAiEdit;
   final ValueChanged<TrainingPlan> onManualEdit;
+  final Set<int> expandedWeeks;
+  final void Function(int week, bool expanded) onWeekExpansionChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -253,6 +268,10 @@ class _PlanReview extends StatelessWidget {
             sessions: plan.sessions
                 .where((session) => session.week == week)
                 .toList(),
+            expanded: expandedWeeks.contains(week),
+            onExpansionChanged: (expanded) {
+              onWeekExpansionChanged(week, expanded);
+            },
           ),
         const SizedBox(height: 20),
         FilledButton(
@@ -283,17 +302,26 @@ class _PlanReview extends StatelessWidget {
 }
 
 class _WeekPlan extends StatelessWidget {
-  const _WeekPlan({required this.week, required this.sessions});
+  const _WeekPlan({
+    required this.week,
+    required this.sessions,
+    required this.expanded,
+    required this.onExpansionChanged,
+  });
 
   final int week;
   final List<PlanSession> sessions;
+  final bool expanded;
+  final ValueChanged<bool> onExpansionChanged;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ExpansionTile(
-        initiallyExpanded: week == 1,
+        initiallyExpanded: expanded,
+        maintainState: true,
+        onExpansionChanged: onExpansionChanged,
         title: Text(
           '第$week周${sessions.first.isDeload ? ' · 减载' : ''}',
           style: const TextStyle(fontWeight: FontWeight.w800),

@@ -190,6 +190,16 @@ void main() {
       ),
       findsWidgets,
     );
+    await tester.tap(
+      find
+          .byWidgetPredicate(
+            (widget) => widget is DropdownButtonFormField<double>,
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('5.5'), findsWidgets);
+    expect(find.text('4.5'), findsNothing);
   });
 
   testWidgets('shows the active plan and opens its preview', (tester) async {

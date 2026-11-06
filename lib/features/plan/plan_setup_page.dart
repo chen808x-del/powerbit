@@ -1215,7 +1215,7 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
               _draft.deadlift.reps,
               _draft.deadlift.rpe,
             )) {
-          _message('请填写有效重量，并选择次数和RPE');
+          _message('请填写有效重量，并选择次数和5到10之间的RPE');
           return false;
         }
         _updateLift('squat');
@@ -1271,7 +1271,7 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
         w > 0 &&
         reps >= 1 &&
         reps <= 15 &&
-        rpe >= 1 &&
+        rpe >= 5 &&
         rpe <= 10 &&
         ((rpe * 2).roundToDouble() == rpe * 2);
   }
@@ -1405,7 +1405,7 @@ class _LiftEditor extends StatelessWidget {
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'RPE'),
                     items: [
-                      for (var half = 1; half <= 20; half++)
+                      for (var half = 10; half <= 20; half++)
                         DropdownMenuItem(
                           value: half / 2,
                           child: Text(_formatRpe(half / 2)),
