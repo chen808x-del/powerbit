@@ -410,6 +410,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('深蹲'), findsOneWidget);
     expect(find.text('组间休息'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
 
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
@@ -461,6 +462,17 @@ void main() {
     expect(record!.payload['exercises'], isA<List>());
     expect(record.payload['timerRunningSince'], isNotNull);
     expect(find.text('组间休息'), findsOneWidget);
+    final restSurface = tester.getSize(
+      find.byKey(const ValueKey('rest-timer-surface')),
+    );
+    expect(restSurface.width, 70);
+    expect(restSurface.height, 70);
+    expect(
+      tester
+          .widget<Material>(find.byKey(const ValueKey('rest-timer-surface')))
+          .color,
+      Colors.white,
+    );
 
     await tester.tap(find.byIcon(Icons.pause));
     await tester.pumpAndSettle();

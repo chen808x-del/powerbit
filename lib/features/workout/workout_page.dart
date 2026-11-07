@@ -1374,13 +1374,17 @@ class _RestTimerBubble extends StatelessWidget {
         ? remainingSeconds / totalSeconds
         : 0.0;
     return Material(
-      color: Colors.transparent,
+      key: const ValueKey('rest-timer-surface'),
+      color: Colors.white,
+      elevation: 8,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: SizedBox(
-          width: 116,
-          height: 116,
+          width: 70,
+          height: 70,
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -1389,11 +1393,11 @@ class _RestTimerBubble extends StatelessWidget {
                 duration: const Duration(milliseconds: 350),
                 builder: (context, value, child) {
                   return SizedBox(
-                    width: 116,
-                    height: 116,
+                    width: 70,
+                    height: 70,
                     child: CircularProgressIndicator(
                       value: value,
-                      strokeWidth: 11,
+                      strokeWidth: 6,
                       strokeCap: StrokeCap.round,
                       color: _WorkoutColors.accent,
                       backgroundColor: _WorkoutColors.line,
@@ -1408,7 +1412,7 @@ class _RestTimerBubble extends StatelessWidget {
                     '组间休息',
                     style: TextStyle(
                       color: _WorkoutColors.muted,
-                      fontSize: 11,
+                      fontSize: 8,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1418,7 +1422,7 @@ class _RestTimerBubble extends StatelessWidget {
                               '${(remainingSeconds % 60).toString().padLeft(2, '0')}'
                         : '00:00',
                     style: const TextStyle(
-                      fontSize: 21,
+                      fontSize: 13,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -1644,8 +1648,8 @@ class _WorkoutSetRow extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 32,
-                  height: 48,
+                  width: 28,
+                  height: 46,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -1659,7 +1663,7 @@ class _WorkoutSetRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   flex: 3,
                   child: _ActualNumberField(
@@ -1671,7 +1675,7 @@ class _WorkoutSetRow extends StatelessWidget {
                         onChanged(set.copyWith(actualWeightKg: value)),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   flex: 2,
                   child: _ActualNumberField(
@@ -1683,7 +1687,7 @@ class _WorkoutSetRow extends StatelessWidget {
                         onChanged(set.copyWith(actualReps: value.round())),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   flex: 2,
                   child: _RpeField(
@@ -1694,10 +1698,10 @@ class _WorkoutSetRow extends StatelessWidget {
                         onChanged(set.copyWith(actualRpe: value)),
                   ),
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
                 SizedBox(
-                  width: 44,
-                  height: 48,
+                  width: 40,
+                  height: 46,
                   child: IconButton.filled(
                     padding: EdgeInsets.zero,
                     style: IconButton.styleFrom(
@@ -1716,7 +1720,7 @@ class _WorkoutSetRow extends StatelessWidget {
                   ),
                 ),
                 SizedBox(
-                  width: 30,
+                  width: 26,
                   child: IconButton(
                     padding: EdgeInsets.zero,
                     visualDensity: VisualDensity.compact,
@@ -1785,10 +1789,11 @@ class _ActualNumberField extends StatelessWidget {
       initialValue: value == value.roundToDouble()
           ? value.toInt().toString()
           : '$value',
-      enabled: enabled,
+      enabled: true,
+      readOnly: !enabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       style: TextStyle(
-        fontSize: 16,
+        fontSize: 14,
         fontWeight: FontWeight.w600,
         color: accented ? Colors.white : AppColors.ink,
       ),
@@ -1798,10 +1803,10 @@ class _ActualNumberField extends StatelessWidget {
         filled: true,
         fillColor: accented ? _WorkoutColors.blue : Colors.white,
         labelStyle: TextStyle(
-          color: accented ? Colors.white70 : _WorkoutColors.muted,
-          fontSize: 11,
+          color: accented ? Colors.white : _WorkoutColors.muted,
+          fontSize: 10,
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide.none,
@@ -1831,41 +1836,51 @@ class _RpeField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalized = ((value * 2).round() / 2).clamp(5.0, 10.0);
-    return DropdownButtonFormField<double>(
-      initialValue: normalized,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: 'RPE',
-        isDense: true,
-        filled: true,
-        fillColor: accented ? _WorkoutColors.blue : Colors.white,
-        labelStyle: TextStyle(
-          color: accented ? Colors.white70 : _WorkoutColors.muted,
-          fontSize: 11,
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide.none,
-        ),
-      ),
-      style: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        color: accented ? Colors.white : AppColors.ink,
-      ),
-      items: [
-        for (var half = 10; half <= 20; half++)
-          DropdownMenuItem(
-            value: half / 2,
-            child: Text(half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5'),
+    return IgnorePointer(
+      ignoring: !enabled,
+      child: DropdownButtonFormField<double>(
+        initialValue: normalized,
+        isExpanded: true,
+        iconSize: 16,
+        icon: const Icon(Icons.arrow_drop_down, size: 16),
+        decoration: InputDecoration(
+          labelText: 'RPE',
+          isDense: true,
+          filled: true,
+          fillColor: accented ? _WorkoutColors.blue : Colors.white,
+          labelStyle: TextStyle(
+            color: accented ? Colors.white : _WorkoutColors.muted,
+            fontSize: 10,
           ),
-      ],
-      onChanged: enabled
-          ? (value) {
-              if (value != null) onChanged(value);
-            }
-          : null,
+          contentPadding: const EdgeInsets.only(
+            left: 6,
+            right: 0,
+            top: 12,
+            bottom: 12,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none,
+          ),
+        ),
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: accented ? Colors.white : AppColors.ink,
+        ),
+        items: [
+          for (var half = 10; half <= 20; half++)
+            DropdownMenuItem(
+              value: half / 2,
+              child: Text(half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5'),
+            ),
+        ],
+        onChanged: (value) {
+          if (enabled) {
+            if (value != null) onChanged(value);
+          }
+        },
+      ),
     );
   }
 }

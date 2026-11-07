@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-06
-- Version: 1.0.6
-- Build: 7
+- Version: 1.0.7
+- Build: 8
 
 ## Automated verification
 
@@ -45,6 +45,8 @@
 - Rest countdown appears only while active with a scaled entry animation.
 - Workout title text is editable only after tapping the edit icon.
 - Opening workout menus dismisses the text-input keyboard.
+- Rest countdown uses an opaque 70-pixel control to avoid obscuring nearby values.
+- Completed-set fields retain readable labels and values on the accent background.
 - Dialog cancel and confirm actions use equal large touch targets.
 - Workout RPE uses 5.0-10.0 in 0.5 steps.
 - Completed and skipped sets can be returned to pending.
@@ -74,8 +76,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.6.apk`
-- `dist/PowerliftingTracker-Setup-1.0.6.exe`
+- `dist/powerlifting-assistant-1.0.7.apk`
+- `dist/PowerliftingTracker-Setup-1.0.7.exe`
 
 ## Build commands
 
