@@ -27,7 +27,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
   final _content = TextEditingController();
   final _files = <ImportedTemplateFile>[];
   ClarificationSession _session = const ClarificationSession();
-  String? _summary;
+  ClarificationSummary? _summary;
   String? _error;
   bool _loading = false;
   bool _ready = false;
@@ -154,7 +154,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
                           style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 10),
-                        SelectableText(_summary!),
+                        Text(_summary!.promptText),
                         const SizedBox(height: 16),
                         FilledButton(
                           onPressed: _reviewSummary,
@@ -208,7 +208,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
       _session = ClarificationSession.fromJson(
         Map<String, dynamic>.from(payload['clarification'] as Map? ?? const {}),
       );
-      _summary = payload['summary'] as String?;
+      _summary = _parseSummary(payload['summary']);
     }
     if (mounted) setState(() => _ready = true);
   }
@@ -226,7 +226,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
             'content': _content.text,
             'files': _files.map((file) => file.toJson()).toList(),
             'clarification': _session.toJson(),
-            'summary': _summary,
+            'summary': _summary?.toJson(),
           },
         );
   }
@@ -383,7 +383,11 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
     }
   }
 
-  Future<void> _askQuestions(int roundIndex, int questionIndex) async {
+  Future<bool> _askQuestions(
+    int roundIndex,
+    int questionIndex, {
+    bool summarizeAfter = true,
+  }) async {
     final completed = await showClarificationQuestions(
       context: context,
       session: _session,
@@ -394,11 +398,11 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
         _saveDraft();
       },
     );
-    if (!mounted) return;
+    if (!mounted) return false;
     if (completed) {
       if (_session.rounds[roundIndex].questions.length >= 10) {
         final decision = await showClarificationLimitDialog(context);
-        if (!mounted) return;
+        if (!mounted) return false;
         if (decision == ClarificationLimitDecision.supplement) {
           final text = await showClarificationCorrectionDialog(context);
           if (text != null && mounted) {
@@ -406,10 +410,11 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
             _saveDraft();
           }
         }
-        if (!mounted) return;
+        if (!mounted) return false;
       }
-      await _summarize();
+      if (summarizeAfter) await _summarize();
     }
+    return completed;
   }
 
   Future<void> _summarize() async {
@@ -452,7 +457,18 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
         await _confirmParse();
       case ClarificationSummaryDecision.editAnswers:
         final position = _firstQuestionPosition();
-        if (position != null) await _askQuestions(position.$1, position.$2);
+        if (position == null) {
+          await _requestQuestions(correction: '用户认为上一轮理解不正确，请重新检查需求并继续提问。');
+          break;
+        }
+        final completed = await _askQuestions(
+          position.$1,
+          position.$2,
+          summarizeAfter: false,
+        );
+        if (completed && mounted) {
+          await _requestQuestions(correction: '用户认为上一轮理解不正确，并已返回修改答案。请重新检查需求。');
+        }
       case ClarificationSummaryDecision.incorrect:
         final correction = await showClarificationCorrectionDialog(context);
         if (correction != null && mounted) {
@@ -524,7 +540,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
       description: _description.text.trim(),
       content: _combinedText,
       imagePaths: List.unmodifiable(_imagePaths),
-      aiSummary: _summary!,
+      aiSummary: _summary!.promptText,
       confirmed: true,
       createdAt: now,
       updatedAt: now,
@@ -538,6 +554,16 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
           .showSnackBar(SnackBar(content: Text('已导入“${template.name}”')));
       Navigator.of(context).pop();
     }
+  }
+
+  ClarificationSummary? _parseSummary(Object? value) {
+    if (value is Map) {
+      return ClarificationSummary.fromJson(Map<String, dynamic>.from(value));
+    }
+    if (value is String && value.isNotEmpty) {
+      return ClarificationSummary.fromLegacy(value);
+    }
+    return null;
   }
 }
 

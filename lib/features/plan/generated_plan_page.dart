@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +12,7 @@ import '../ai/clarification_dialogs.dart';
 import '../ai/clarification_models.dart';
 import '../ai/clarification_repository.dart';
 import '../ai/clarification_service.dart';
+import '../ai/plan_revision_job.dart';
 import '../backup/backup_service.dart';
 import 'plan_day_editor_page.dart';
 import 'plan_repository.dart';
@@ -28,7 +31,7 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
   final Set<int> _expandedWeeks = {1};
   ClarificationSession _revisionSession = const ClarificationSession();
   String _revisionRequest = '';
-  String? _revisionSummary;
+  ClarificationSummary? _revisionSummary;
   String? _revisionPlanId;
 
   @override
@@ -261,7 +264,7 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
       _revisionSession = ClarificationSession.fromJson(
         Map<String, dynamic>.from(payload['clarification'] as Map? ?? const {}),
       );
-      _revisionSummary = payload['summary'] as String?;
+      _revisionSummary = _parseRevisionSummary(payload['summary']);
     });
   }
 
@@ -277,7 +280,7 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
             'planId': planId,
             'request': _revisionRequest,
             'clarification': _revisionSession.toJson(),
-            'summary': _revisionSummary,
+            'summary': _revisionSummary?.toJson(),
           },
         );
   }
@@ -338,6 +341,20 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
     int roundIndex,
     int questionIndex,
   ) async {
+    await _showRevisionQuestions(
+      plan,
+      roundIndex,
+      questionIndex,
+      summarizeAfter: true,
+    );
+  }
+
+  Future<bool> _showRevisionQuestions(
+    TrainingPlan plan,
+    int roundIndex,
+    int questionIndex, {
+    required bool summarizeAfter,
+  }) async {
     final completed = await showClarificationQuestions(
       context: context,
       session: _revisionSession,
@@ -348,10 +365,10 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
         _saveRevisionDraft();
       },
     );
-    if (!mounted || !completed) return;
+    if (!mounted || !completed) return false;
     if (_revisionSession.rounds[roundIndex].questions.length >= 10) {
       final decision = await showClarificationLimitDialog(context);
-      if (!mounted) return;
+      if (!mounted) return false;
       if (decision == ClarificationLimitDecision.supplement) {
         final text = await showClarificationCorrectionDialog(context);
         if (text != null && mounted) {
@@ -361,9 +378,10 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
           _saveRevisionDraft();
         }
       }
-      if (!mounted) return;
+      if (!mounted) return false;
     }
-    await _summarizeRevision(plan);
+    if (summarizeAfter) await _summarizeRevision(plan);
+    return completed;
   }
 
   Future<void> _summarizeRevision(TrainingPlan plan) async {
@@ -390,7 +408,10 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
     }
   }
 
-  Future<void> _reviewRevisionSummary(TrainingPlan plan, String summary) async {
+  Future<void> _reviewRevisionSummary(
+    TrainingPlan plan,
+    ClarificationSummary summary,
+  ) async {
     final decision = await showClarificationSummary(context, summary: summary);
     if (!mounted) return;
     switch (decision) {
@@ -398,8 +419,24 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
         await _generateRevision(plan, summary);
       case ClarificationSummaryDecision.editAnswers:
         final position = _firstRevisionQuestion();
-        if (position != null) {
-          await _askRevisionQuestions(plan, position.$1, position.$2);
+        if (position == null) {
+          await _requestRevisionQuestions(
+            plan,
+            correction: '用户认为上一轮理解不正确，请重新检查需求并继续提问。',
+          );
+          break;
+        }
+        final completed = await _showRevisionQuestions(
+          plan,
+          position.$1,
+          position.$2,
+          summarizeAfter: false,
+        );
+        if (completed && mounted) {
+          await _requestRevisionQuestions(
+            plan,
+            correction: '用户认为上一轮理解不正确，并已返回修改答案。请重新检查需求。',
+          );
         }
       case ClarificationSummaryDecision.incorrect:
         final correction = await showClarificationCorrectionDialog(context);
@@ -412,34 +449,26 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
     }
   }
 
-  Future<void> _generateRevision(TrainingPlan plan, String summary) async {
+  Future<void> _generateRevision(
+    TrainingPlan plan,
+    ClarificationSummary summary,
+  ) async {
     setState(() => _busy = true);
     try {
       final draft = await ref.read(planDraftProvider.future);
       if (draft == null) throw const AiRequestException('计划配置草稿不存在');
-      final result = await ref
-          .read(aiClarificationServiceProvider)
-          .revisePlan(
-            plan: plan,
-            draft: draft,
-            request: _revisionRequest,
-            session: _revisionSession,
-            confirmedSummary: summary,
-          );
       if (!mounted) return;
-      final apply = await showPlanRevisionDiffDialog(
-        context,
-        before: plan,
-        after: result.plan,
-        summary: result.summary,
-        changedSessionIds: result.changedSessionIds,
+      unawaited(
+        ref
+            .read(planRevisionJobProvider.notifier)
+            .start(
+              plan: plan,
+              draft: draft,
+              request: _revisionRequest,
+              session: _revisionSession,
+              summary: summary,
+            ),
       );
-      if (!mounted || !apply) return;
-      ref.read(planRepositoryProvider).saveCandidate(result.plan);
-      ref
-          .read(clarificationRepositoryProvider)
-          .clear(ClarificationRepository.planRevisionDraftId);
-      ref.invalidate(candidatePlanProvider);
       setState(() {
         _revisionPlanId = null;
         _revisionRequest = '';
@@ -447,7 +476,8 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
         _revisionSummary = null;
       });
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('计划修改已应用，请复核后确认使用')));
+          .showSnackBar(const SnackBar(content: Text('计划已在后台生成，完成后会提示你')));
+      context.go('/plan');
     } on Object catch (error) {
       _showError(error);
     } finally {
@@ -493,6 +523,16 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
     final message = error is AiRequestException ? error.message : '$error';
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('修改失败：$message')));
+  }
+
+  ClarificationSummary? _parseRevisionSummary(Object? value) {
+    if (value is Map) {
+      return ClarificationSummary.fromJson(Map<String, dynamic>.from(value));
+    }
+    if (value is String && value.isNotEmpty) {
+      return ClarificationSummary.fromLegacy(value);
+    }
+    return null;
   }
 }
 

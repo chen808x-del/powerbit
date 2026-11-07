@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:powerlifting_tracker/core/design/load_system.dart';
 import 'package:powerlifting_tracker/core/theme/app_theme.dart';
@@ -54,9 +55,11 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: const AppShell(location: '/', child: SizedBox.expand()),
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const AppShell(location: '/', child: SizedBox.expand()),
+        ),
       ),
     );
 

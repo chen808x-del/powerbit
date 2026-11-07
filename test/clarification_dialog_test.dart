@@ -92,6 +92,12 @@ void main() {
           type: LiftType.squat,
           sets: [PlannedSet(weightKg: 100, reps: 5, rpe: 8)],
         ),
+        PlanExercise(
+          id: 'deadlift',
+          name: '硬拉',
+          type: LiftType.deadlift,
+          sets: [PlannedSet(weightKg: 140, reps: 3, rpe: 8)],
+        ),
       ],
     );
     final after = _plan(
@@ -108,6 +114,12 @@ void main() {
           type: LiftType.accessory,
           sets: [PlannedSet(weightKg: 25, reps: 12, rpe: 8)],
         ),
+        PlanExercise(
+          id: 'deadlift',
+          name: '硬拉',
+          type: LiftType.deadlift,
+          sets: [PlannedSet(weightKg: 140, reps: 3, rpe: 8)],
+        ),
       ],
     );
 
@@ -123,7 +135,12 @@ void main() {
                     context,
                     before: before,
                     after: after,
-                    summary: '增加卧推与三头动作',
+                    summary: const ClarificationSummary(
+                      goal: '增加卧推与三头动作',
+                      changes: ['增加第二次卧推', '增加三头单关节动作'],
+                      preserved: ['原训练日期不变'],
+                      risks: ['周五训练时间可能增加'],
+                    ),
                     changedSessionIds: const {'session'},
                   );
                 },
@@ -138,11 +155,74 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('增加卧推与三头动作'), findsOneWidget);
-    expect(find.textContaining('深蹲：100kg×5@8'), findsOneWidget);
-    expect(find.textContaining('杠铃卧推：90kg×5@8'), findsOneWidget);
+    expect(find.text('修改前'), findsWidgets);
+    expect(find.text('修改后'), findsWidgets);
+    expect(find.textContaining('100kg × 5 · RPE 8'), findsOneWidget);
+    expect(find.textContaining('90kg × 5 · RPE 8'), findsOneWidget);
+    expect(find.text('硬拉'), findsNothing);
+    await tester.ensureVisible(find.text('第1周'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('第1周'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('100kg × 5 · RPE 8'), findsNothing);
+    await tester.ensureVisible(find.text('第1周'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('第1周'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('100kg × 5 · RPE 8'), findsOneWidget);
     await tester.tap(find.text('应用修改'));
     await tester.pumpAndSettle();
     expect(applied, isTrue);
+  });
+
+  testWidgets('summary is a full page with fixed bottom actions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    ClarificationSummaryDecision? decision;
+    const summary = ClarificationSummary(
+      goal: '围绕卧推提高训练频率',
+      changes: ['每周安排两次卧推'],
+      preserved: ['保持8周、每周3练'],
+      risks: ['单次训练时间可能延长'],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  decision = await showClarificationSummary(
+                    context,
+                    summary: summary,
+                  );
+                },
+                child: const Text('打开总结'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开总结'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('确认 AI 的理解'), findsOneWidget);
+    expect(find.text('将修改'), findsOneWidget);
+    expect(find.text('保持不变'), findsOneWidget);
+    expect(find.text('需要注意'), findsOneWidget);
+    expect(find.text('不正确'), findsNothing);
+    expect(find.text('稍后继续'), findsOneWidget);
+    expect(find.text('返回修改答案'), findsOneWidget);
+    await tester.tap(find.text('确认理解'));
+    await tester.pumpAndSettle();
+    expect(decision, ClarificationSummaryDecision.confirmed);
   });
 }
 

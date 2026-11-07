@@ -6,6 +6,9 @@ import 'package:intl/intl.dart';
 import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_guard.dart';
+import '../ai/clarification_dialogs.dart';
+import '../ai/clarification_repository.dart';
+import '../ai/plan_revision_job.dart';
 import 'plan_models.dart';
 import 'plan_repository.dart';
 import 'plan_switch_sheet.dart';
@@ -22,6 +25,7 @@ class PlanPage extends ConsumerWidget {
     final candidate = ref.watch(candidatePlanProvider);
     final plans = ref.watch(trainingPlansProvider);
     final pendingPlan = candidate.value;
+    final revisionJob = ref.watch(planRevisionJobProvider);
     return ListView(
       padding: appPagePadding(context, top: 22, bottom: 28),
       children: [
@@ -34,6 +38,16 @@ class PlanPage extends ConsumerWidget {
               : '正在执行的训练计划',
         ),
         const SizedBox(height: 28),
+        if (revisionJob.status != PlanRevisionJobStatus.idle) ...[
+          _BackgroundRevisionCard(
+            job: revisionJob,
+            pendingPlan: pendingPlan,
+            onView: () =>
+                _viewBackgroundRevision(context, ref, pendingPlan, revisionJob),
+            onDismiss: () => ref.read(planRevisionJobProvider.notifier).clear(),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (pendingPlan != null) ...[
           _CandidatePlanCard(
             plan: pendingPlan,
@@ -164,6 +178,117 @@ class PlanPage extends ConsumerWidget {
             .showSnackBar(SnackBar(content: Text('切换失败：$error')));
       }
     }
+  }
+
+  Future<void> _viewBackgroundRevision(
+    BuildContext context,
+    WidgetRef ref,
+    TrainingPlan? pendingPlan,
+    PlanRevisionJobState job,
+  ) async {
+    final revised = job.afterPlan;
+    final summary = job.summary;
+    if (pendingPlan == null ||
+        revised == null ||
+        summary == null ||
+        job.candidatePlanId != pendingPlan.id) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('该后台修改结果已失效，请重新发起 AI 修改')));
+      return;
+    }
+    final apply = await showPlanRevisionDiffDialog(
+      context,
+      before: pendingPlan,
+      after: revised,
+      summary: summary,
+      changedSessionIds: job.changedSessionIds,
+    );
+    if (!context.mounted || !apply) return;
+    ref.read(planRepositoryProvider).saveCandidate(revised);
+    ref
+        .read(clarificationRepositoryProvider)
+        .clear(ClarificationRepository.planRevisionDraftId);
+    ref.read(planRevisionJobProvider.notifier).clear();
+    ref.invalidate(candidatePlanProvider);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('计划修改已应用，请复核后确认使用')));
+  }
+}
+
+class _BackgroundRevisionCard extends StatelessWidget {
+  const _BackgroundRevisionCard({
+    required this.job,
+    required this.pendingPlan,
+    required this.onView,
+    required this.onDismiss,
+  });
+
+  final PlanRevisionJobState job;
+  final TrainingPlan? pendingPlan;
+  final VoidCallback onView;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final completed = job.isCompleted;
+    final failed = job.isFailed;
+    final accent = completed
+        ? AppColors.plateGreen
+        : failed
+        ? AppColors.collarRed
+        : AppColors.loadingYellow;
+    return SleeveSurface(
+      accent: accent,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LoadPill(
+            label: completed
+                ? '后台修改已完成'
+                : failed
+                ? '后台修改失败'
+                : 'AI 正在后台修改',
+            color: accent,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            job.summary?.goal.isNotEmpty == true
+                ? job.summary!.goal
+                : job.request,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          if (job.isRunning) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+            const SizedBox(height: 6),
+            const Text(
+              '你可以继续查看其他页面，完成后会收到提示。',
+              style: TextStyle(color: AppColors.steel, fontSize: 12),
+            ),
+          ],
+          if (failed) ...[
+            const SizedBox(height: 8),
+            Text(
+              job.error ?? '原计划保持不变',
+              style: const TextStyle(color: AppColors.collarRed),
+            ),
+          ],
+          if (completed) ...[
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: pendingPlan == null ? null : onView,
+              child: const Text('查看修改'),
+            ),
+          ],
+          if (!job.isRunning) ...[
+            const SizedBox(height: 4),
+            TextButton(onPressed: onDismiss, child: const Text('关闭提示')),
+          ],
+        ],
+      ),
+    );
   }
 }
 

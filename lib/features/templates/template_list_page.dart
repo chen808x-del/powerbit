@@ -6,6 +6,7 @@ import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import 'custom_template.dart';
 import 'custom_template_repository.dart';
+import 'template_detail_page.dart';
 
 class TemplateListPage extends ConsumerWidget {
   const TemplateListPage({super.key});
@@ -70,6 +71,12 @@ class TemplateListPage extends ConsumerWidget {
                     child: ListTile(
                       contentPadding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                       leading: const PlateDot(color: AppColors.plateGreen),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              TemplateDetailPage(template: template),
+                        ),
+                      ),
                       title: Text(
                         template.name,
                         style: const TextStyle(fontWeight: FontWeight.w700),

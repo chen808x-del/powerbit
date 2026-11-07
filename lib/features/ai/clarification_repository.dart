@@ -15,6 +15,8 @@ class ClarificationRepository {
   static const templateDraftKind = 'template_import_draft';
   static const planRevisionDraftId = 'plan_revision_draft';
   static const planRevisionDraftKind = 'plan_revision_draft';
+  static const planRevisionResultId = 'plan_revision_background_result';
+  static const planRevisionResultKind = 'plan_revision_background_result';
 
   final LocalDatabase database;
 

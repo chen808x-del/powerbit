@@ -484,6 +484,8 @@ void main() {
     expect(weightRect.height, 70);
     expect(repsRect.height, 70);
     expect(rpeRect.height, 70);
+    expect(weightRect.width, closeTo(repsRect.width, 0.1));
+    expect(repsRect.width, closeTo(rpeRect.width, 0.1));
     expect(weightRect.top, repsRect.top);
     expect(repsRect.top, rpeRect.top);
     expect(tester.widget<SizedBox>(weightField).child, isA<Column>());
@@ -498,6 +500,13 @@ void main() {
     for (final label in metricLabels) {
       expect(tester.getTopLeft(label).dy, weightRect.top + 5);
     }
+    final valueTops = [
+      find.byKey(const ValueKey('weight-value-0')),
+      find.byKey(const ValueKey('reps-value-0')),
+      find.byKey(const ValueKey('rpe-value-0')),
+    ].map((finder) => tester.getRect(finder)).toList();
+    expect(valueTops.map((rect) => rect.top).toSet(), hasLength(1));
+    expect(valueTops.every((rect) => rect.height == 34), isTrue);
 
     await tester.tap(find.byKey(const ValueKey('weight-input-0')));
     await tester.enterText(find.byKey(const ValueKey('weight-input-0')), '105');

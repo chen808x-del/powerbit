@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import 'clarification_models.dart';
 import '../plan/training_plan.dart';
@@ -320,48 +321,11 @@ class _QuestionEditorState extends State<_QuestionEditor> {
 
 Future<ClarificationSummaryDecision> showClarificationSummary(
   BuildContext context, {
-  required String summary,
+  required ClarificationSummary summary,
 }) async {
-  return await showDialog<ClarificationSummaryDecision>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => AlertDialog(
-          title: const Text('确认 AI 的理解'),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: SingleChildScrollView(child: SelectableText(summary)),
-          ),
-          actionsAlignment: MainAxisAlignment.end,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(
-                context,
-                ClarificationSummaryDecision.cancelled,
-              ),
-              child: const Text('稍后继续'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(
-                context,
-                ClarificationSummaryDecision.editAnswers,
-              ),
-              child: const Text('返回修改答案'),
-            ),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(
-                context,
-                ClarificationSummaryDecision.incorrect,
-              ),
-              child: const Text('不正确'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                context,
-                ClarificationSummaryDecision.confirmed,
-              ),
-              child: const Text('确认理解'),
-            ),
-          ],
+  return await Navigator.of(context).push<ClarificationSummaryDecision>(
+        MaterialPageRoute(
+          builder: (context) => _ClarificationSummaryPage(summary: summary),
         ),
       ) ??
       ClarificationSummaryDecision.cancelled;
@@ -428,48 +392,379 @@ Future<bool> showPlanRevisionDiffDialog(
   BuildContext context, {
   required TrainingPlan before,
   required TrainingPlan after,
-  required String summary,
+  required ClarificationSummary summary,
   required Set<String> changedSessionIds,
 }) async {
   final beforeById = {
     for (final session in before.sessions) session.id: session,
   };
   final afterById = {for (final session in after.sessions) session.id: session};
-  return await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => AlertDialog(
-          title: const Text('确认计划修改'),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680, maxHeight: 620),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(summary),
-                  const SizedBox(height: 16),
-                  for (final sessionId in changedSessionIds)
-                    _SessionDiff(
-                      before: beforeById[sessionId],
-                      after: afterById[sessionId],
-                    ),
-                ],
-              ),
-            ),
+  return await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (context) => _PlanRevisionDiffPage(
+            summary: summary,
+            changedSessionIds: changedSessionIds,
+            sessionPairs: [
+              for (final sessionId in changedSessionIds)
+                (beforeById[sessionId], afterById[sessionId]),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消，保留原计划'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('应用修改'),
-            ),
-          ],
         ),
       ) ??
       false;
+}
+
+class _ClarificationSummaryPage extends StatelessWidget {
+  const _ClarificationSummaryPage({required this.summary});
+
+  final ClarificationSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: '稍后继续',
+          onPressed: () =>
+              Navigator.pop(context, ClarificationSummaryDecision.cancelled),
+          icon: const Icon(Icons.close),
+        ),
+        title: const Text('确认 AI 的理解'),
+      ),
+      body: ListView(
+        padding: appPagePadding(context, top: 14, bottom: 140),
+        children: [
+          SleeveSurface(
+            color: AppColors.carbon,
+            accent: AppColors.loadingYellow,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const LoadPill(
+                  label: '确认后才会生成',
+                  color: AppColors.loadingYellow,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  summary.goal.isEmpty ? '请确认本次需求理解' : summary.goal,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (summary.changes.isNotEmpty)
+            _SummarySection(
+              title: '将修改',
+              accent: AppColors.plateBlue,
+              items: summary.changes,
+            ),
+          if (summary.preserved.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _SummarySection(
+              title: '保持不变',
+              accent: AppColors.plateGreen,
+              items: summary.preserved,
+            ),
+          ],
+          if (summary.risks.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _SummarySection(
+              title: '需要注意',
+              accent: AppColors.loadingYellow,
+              items: summary.risks,
+            ),
+          ],
+          if (summary.changes.isEmpty &&
+              summary.preserved.isEmpty &&
+              summary.risks.isEmpty &&
+              summary.raw.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Text(summary.raw),
+              ),
+            ),
+          ],
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(
+                      context,
+                      ClarificationSummaryDecision.cancelled,
+                    ),
+                    child: const Text('稍后继续'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(
+                      context,
+                      ClarificationSummaryDecision.editAnswers,
+                    ),
+                    child: const Text('返回修改答案'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(
+                  context,
+                  ClarificationSummaryDecision.confirmed,
+                ),
+                child: const Text('确认理解'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummarySection extends StatelessWidget {
+  const _SummarySection({
+    required this.title,
+    required this.accent,
+    required this.items,
+  });
+
+  final String title;
+  final Color accent;
+  final List<String> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return SleeveSurface(
+      accent: accent,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 10),
+          for (var index = 0; index < items.length; index++) ...[
+            if (index > 0) const SizedBox(height: 7),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: PlateDot(color: accent, size: 8),
+                ),
+                const SizedBox(width: 9),
+                Expanded(child: Text(items[index])),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanRevisionDiffPage extends StatelessWidget {
+  const _PlanRevisionDiffPage({
+    required this.summary,
+    required this.changedSessionIds,
+    required this.sessionPairs,
+  });
+
+  final ClarificationSummary summary;
+  final Set<String> changedSessionIds;
+  final List<(PlanSession?, PlanSession?)> sessionPairs;
+
+  @override
+  Widget build(BuildContext context) {
+    final changedExerciseCount = sessionPairs.fold<int>(
+      0,
+      (total, pair) => total + _changedExercises(pair.$1, pair.$2).length,
+    );
+    final weeks = <int, List<(PlanSession?, PlanSession?)>>{};
+    for (final pair in sessionPairs) {
+      final week = (pair.$2 ?? pair.$1)?.week ?? 0;
+      weeks.putIfAbsent(week, () => []).add(pair);
+    }
+    final sortedWeeks = weeks.keys.toList()..sort();
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: '保留原计划',
+          onPressed: () => Navigator.pop(context, false),
+          icon: const Icon(Icons.close),
+        ),
+        title: const Text('查看计划修改'),
+      ),
+      body: ListView(
+        padding: appPagePadding(context, top: 14, bottom: 140),
+        children: [
+          SleeveSurface(
+            color: AppColors.carbon,
+            accent: AppColors.plateBlue,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const LoadPill(label: '日程保持不变', color: AppColors.plateGreen),
+                const SizedBox(height: 14),
+                Text(
+                  summary.goal.isEmpty ? '计划修改摘要' : summary.goal,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _Metric(value: '${changedSessionIds.length}', label: '训练日'),
+                    const SizedBox(width: 28),
+                    _Metric(value: '$changedExerciseCount', label: '动作'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (summary.changes.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _SummarySection(
+              title: '修改内容',
+              accent: AppColors.plateBlue,
+              items: summary.changes,
+            ),
+          ],
+          if (summary.risks.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _SummarySection(
+              title: '影响与注意',
+              accent: AppColors.loadingYellow,
+              items: summary.risks,
+            ),
+          ],
+          const SizedBox(height: 18),
+          Text('前后对比', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 10),
+          for (var index = 0; index < sortedWeeks.length; index++)
+            _WeekDiffCard(
+              week: sortedWeeks[index],
+              pairs: weeks[sortedWeeks[index]]!,
+              initiallyExpanded: index == 0,
+            ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('保留原计划'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('应用修改'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeekDiffCard extends StatelessWidget {
+  const _WeekDiffCard({
+    required this.week,
+    required this.pairs,
+    required this.initiallyExpanded,
+  });
+
+  final int week;
+  final List<(PlanSession?, PlanSession?)> pairs;
+  final bool initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final actionCount = pairs.fold<int>(
+      0,
+      (total, pair) => total + _changedExercises(pair.$1, pair.$2).length,
+    );
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
+        maintainState: true,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        title: Text(
+          '第$week周',
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+        ),
+        subtitle: Text('${pairs.length} 个训练日 · $actionCount 个动作变化'),
+        children: [
+          for (var index = 0; index < pairs.length; index++) ...[
+            if (index > 0) const Divider(height: 24),
+            _SessionDiff(before: pairs[index].$1, after: pairs[index].$2),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          value,
+          style: AppType.dataLarge.copyWith(color: Colors.white, fontSize: 28),
+        ),
+        const SizedBox(width: 5),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: Text(label, style: const TextStyle(color: Colors.white54)),
+        ),
+      ],
+    );
+  }
 }
 
 class _SessionDiff extends StatelessWidget {
@@ -482,68 +777,163 @@ class _SessionDiff extends StatelessWidget {
   Widget build(BuildContext context) {
     final target = after ?? before;
     if (target == null) return const SizedBox.shrink();
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ExpansionTile(
-        initiallyExpanded: true,
-        title: Text(
-          '第${target.week}周 · ${target.date.month}月${target.date.day}日',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+    final changes = _changedExercises(before, after);
+    final beforePhase = before?.phase ?? '';
+    final afterPhase = after?.phase ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${target.date.month}月${target.date.day}日',
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '修改前',
-              style: AppType.dataSmall.copyWith(
+        if (beforePhase != afterPhase) ...[
+          const SizedBox(height: 7),
+          Text(
+            '阶段：${beforePhase.isEmpty ? '无' : beforePhase}'
+            ' → ${afterPhase.isEmpty ? '无' : afterPhase}',
+            style: const TextStyle(
+              color: AppColors.plateBlue,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        for (var index = 0; index < changes.length; index++) ...[
+          if (index > 0) const Divider(height: 24),
+          _ExerciseComparison(change: changes[index]),
+        ],
+      ],
+    );
+  }
+}
+
+class _ExerciseComparison extends StatelessWidget {
+  const _ExerciseComparison({required this.change});
+
+  final _ExerciseChange change;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          change.after?.name ?? change.before?.name ?? '动作',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _ComparisonColumn(
+                title: '修改前',
                 color: AppColors.steel,
-                fontSize: 14,
+                exercise: change.before,
               ),
             ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 7, vertical: 24),
+              child: Icon(Icons.arrow_forward, size: 18),
+            ),
+            Expanded(
+              child: _ComparisonColumn(
+                title: '修改后',
+                color: AppColors.plateGreen,
+                exercise: change.after,
+                emphasized: true,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ComparisonColumn extends StatelessWidget {
+  const _ComparisonColumn({
+    required this.title,
+    required this.color,
+    required this.exercise,
+    this.emphasized = false,
+  });
+
+  final String title;
+  final Color color;
+  final PlanExercise? exercise;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final sets = exercise?.sets ?? const <PlannedSet>[];
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: emphasized ? 0.11 : 0.055),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: AppType.dataSmall.copyWith(color: color, fontSize: 13),
           ),
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              _sessionText(before),
+          const SizedBox(height: 7),
+          if (sets.isEmpty)
+            Text(
+              emphasized ? '已移除' : '无',
               style: const TextStyle(color: AppColors.steel),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '修改后',
-              style: AppType.dataSmall.copyWith(
-                color: AppColors.plateBlue,
-                fontSize: 14,
+            )
+          else
+            for (var index = 0; index < sets.length; index++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  '${index + 1}. ${_number(sets[index].weightKg)}kg × '
+                  '${sets[index].reps} · RPE ${_number(sets[index].rpe)}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: emphasized ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              _sessionText(after),
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  String _sessionText(PlanSession? session) {
-    if (session == null) return '无';
-    return session.exercises
-        .map(
-          (exercise) =>
-              '${exercise.name}：${exercise.sets.map((set) => '${_number(set.weightKg)}kg×${set.reps}@${_number(set.rpe)}').join(' / ')}',
-        )
-        .join('\n');
-  }
-
   String _number(double value) =>
       value == value.roundToDouble() ? value.toInt().toString() : '$value';
+}
+
+class _ExerciseChange {
+  const _ExerciseChange({this.before, this.after});
+
+  final PlanExercise? before;
+  final PlanExercise? after;
+}
+
+List<_ExerciseChange> _changedExercises(
+  PlanSession? before,
+  PlanSession? after,
+) {
+  final beforeMap = {
+    for (final exercise in before?.exercises ?? const <PlanExercise>[])
+      exercise.name: exercise,
+  };
+  final afterMap = {
+    for (final exercise in after?.exercises ?? const <PlanExercise>[])
+      exercise.name: exercise,
+  };
+  final names = {...beforeMap.keys, ...afterMap.keys};
+  return [
+    for (final name in names)
+      if (beforeMap[name]?.toJson().toString() !=
+          afterMap[name]?.toJson().toString())
+        _ExerciseChange(before: beforeMap[name], after: afterMap[name]),
+  ];
 }

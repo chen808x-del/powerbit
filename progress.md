@@ -2,6 +2,30 @@
 
 ## Session: 2026-11-07
 
+### Android picker and review-screen fixes
+
+- **Status:** complete
+- New issues:
+  - OnePlus 13 / Android 15 crashes immediately when opening image import.
+  - AI summary remains a long text dialog with poorly placed actions.
+  - Plan diff only exposes collapsed session headers and is hard to compare.
+  - Workout metric values still need a guaranteed shared baseline.
+- Planned fixes:
+  - Try Android Photo Picker without document-only flags, catch failures, and fall back to `ACTION_OPEN_DOCUMENT`.
+  - Convert summaries to structured sections and a full-screen review page.
+  - Use pair-based before/after cards for changed exercises only.
+  - Use one reusable metric-cell layout for labels and values.
+- Completed:
+  - Android 15 uses the system photo picker; launch failures fall back safely to the document image picker.
+  - AI summaries now return goal, changes, preserved items and risks.
+  - The summary screen is full-page with fixed bottom actions and no “不正确” button.
+  - The diff screen shows only changed exercises in before/after columns with fixed actions.
+  - Metric labels and values use shared slots and baselines.
+  - Weekly diff cards expand and collapse independently, and unchanged exercises are omitted.
+  - Saved custom templates open into a detail page with description, parsed output, source text and images.
+  - Confirmed AI plan edits run in the background; completion and failure remain visible from the plan screen.
+  - Release version advanced to 1.2.2+16.
+
 ### AI clarification and training UI refinement
 
 - **Status:** complete
@@ -21,16 +45,23 @@
 |------|--------|
 | Dart formatting | Passed |
 | `flutter analyze` | Passed, no issues |
-| Full Flutter test suite | Passed, 80 tests |
+| Full Flutter test suite | Passed, 85 tests |
 | Android release build | Passed |
 | Android APK signature | Passed, APK Signature Scheme v2 |
-| Android metadata | Version 1.2.0, versionCode 14, label powerbit |
+| Android metadata | Version 1.2.2, versionCode 16, label powerbit |
 | Android native resources | SQLite and bundled fonts present |
 | Windows release build | Passed |
 | Windows installer | Passed |
-| Installed Windows runtime | Version 1.2.0+14, responding, title powerbit |
+| Installed Windows runtime | Version 1.2.2+16, responding, title powerbit |
 | Existing local database after upgrade | Present |
 | SHA-256 checksums | Both release artifacts match |
+| Full Flutter tests after follow-up fixes | Passed, 82 tests |
+| Android 15 picker build | Passed; photo-picker fallback compiled into 1.2.2 |
+| Windows upgrade to 1.2.2 | Passed; local database retained |
+| Final static analysis | Passed; no issues |
+| Final full regression suite | Passed, 85 tests |
+| Final APK verification | Passed; v2 signature, version 1.2.2, versionCode 16 |
+| Final release artifacts | `dist/powerbit-1.2.2.apk` and `dist/powerbit-Setup-1.2.2.exe` |
 
 ## Error Log
 
@@ -40,3 +71,5 @@
 | 2026-11-07 | AI type `multiple` was parsed as single choice | Added the missing alias. |
 | 2026-11-07 | Manual-edit test could not find a lazily built button | Changed the test to scroll until the button was visible. |
 | 2026-11-07 | The plan-picker test scroll finder matched multiple scrollables | Scoped scrolling to the primary scrollable. |
+| 2026-11-07 | Weekly diff header was below the fixed action bar in the test viewport | Scrolled the header into view before tapping. |
+| 2026-11-07 | Navigation widget test lacked Riverpod scope after the background-job listener was added | Wrapped the test app in `ProviderScope`. |

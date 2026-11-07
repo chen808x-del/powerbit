@@ -242,17 +242,39 @@ class MainActivity : FlutterActivity() {
                         )
                     } else {
                         pendingImagesResult = result
-                        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            MediaStore.ACTION_PICK_IMAGES
+                        val primaryIntent = if (
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        ) {
+                            Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                                type = "image/*"
+                                putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 5)
+                            }
                         } else {
-                            Intent.ACTION_OPEN_DOCUMENT
+                            documentImageIntent()
                         }
-                        val intent = Intent(action).apply {
-                            type = "image/*"
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        if (!tryStartPicker(primaryIntent, IMAGE_MULTI_PICK_REQUEST)) {
+                            if (primaryIntent.action != Intent.ACTION_OPEN_DOCUMENT) {
+                                if (!tryStartPicker(
+                                        documentImageIntent(),
+                                        IMAGE_MULTI_PICK_REQUEST,
+                                    )
+                                ) {
+                                    pendingImagesResult = null
+                                    result.error(
+                                        "file_picker_error",
+                                        "无法打开图片选择器，请稍后重试",
+                                        null,
+                                    )
+                                }
+                            } else {
+                                pendingImagesResult = null
+                                result.error(
+                                    "file_picker_error",
+                                    "无法打开图片选择器，请稍后重试",
+                                    null,
+                                )
+                            }
                         }
-                        startActivityForResult(intent, IMAGE_MULTI_PICK_REQUEST)
                     }
                 }
                 "pickFiles" -> {
@@ -332,6 +354,23 @@ class MainActivity : FlutterActivity() {
             } catch (error: Exception) {
                 result.error("secure_storage_error", error.message, null)
             }
+        }
+    }
+
+    private fun documentImageIntent(): Intent {
+        return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+    }
+
+    private fun tryStartPicker(intent: Intent, requestCode: Int): Boolean {
+        return try {
+            startActivityForResult(intent, requestCode)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

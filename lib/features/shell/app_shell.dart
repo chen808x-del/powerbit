@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../ai/plan_revision_job.dart';
 
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.location, required this.child});
 
   final String location;
@@ -16,15 +18,50 @@ class AppShell extends StatelessWidget {
     ('/profile', Icons.person_outline, Icons.person, '我的'),
   ];
 
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  DateTime? _lastNotified;
+
   int get _selectedIndex {
-    final index = destinations.indexWhere((item) => item.$1 == location);
+    final index = AppShell.destinations.indexWhere(
+      (item) => item.$1 == widget.location,
+    );
     return index < 0 ? 0 : index;
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<PlanRevisionJobState>(planRevisionJobProvider, (previous, next) {
+      final finishedAt = next.completedAt;
+      if (finishedAt == null || finishedAt == _lastNotified) return;
+      if (!next.isCompleted && !next.isFailed) return;
+      _lastNotified = finishedAt;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        if (next.isCompleted) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: const Text('AI 计划修改已在后台完成'),
+              action: SnackBarAction(
+                label: '查看',
+                onPressed: () => context.go('/plan'),
+              ),
+            ),
+          );
+        } else {
+          messenger.showSnackBar(
+            SnackBar(content: Text('后台生成失败：${next.error ?? '请重试'}')),
+          );
+        }
+      });
+    });
     return Scaffold(
-      body: SafeArea(child: child),
+      body: SafeArea(child: widget.child),
       bottomNavigationBar: ColoredBox(
         color: AppColors.carbon,
         child: Column(
@@ -34,9 +71,9 @@ class AppShell extends StatelessWidget {
             NavigationBar(
               selectedIndex: _selectedIndex,
               onDestinationSelected: (index) =>
-                  context.go(destinations[index].$1),
+                  context.go(AppShell.destinations[index].$1),
               destinations: [
-                for (final item in destinations)
+                for (final item in AppShell.destinations)
                   NavigationDestination(
                     icon: Icon(item.$2),
                     selectedIcon: Icon(item.$3),

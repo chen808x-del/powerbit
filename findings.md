@@ -158,3 +158,37 @@ Navigation: a loaded bottom rail with one highlighted plate
 - Align the numeric columns to shared baselines.
 - Completed set rows use a green row-level emphasis.
 - Plan-day picker uses a roomier fixed header and an independently scrolling list.
+
+## 2026-11-07 Follow-up fixes
+
+### Crash
+- Device: OnePlus 13 on Android 15.
+- Tapping “从图片导入” terminates the app immediately, before an error dialog can appear.
+- Current native flow starts `MediaStore.ACTION_PICK_IMAGES` with document-picker-only options and does not catch launch failures.
+- Required repair: photo-picker-first launch, compatible extras, explicit exception handling, and fallback to `ACTION_OPEN_DOCUMENT`.
+
+### Summary review
+- The existing single long paragraph is difficult to scan and the dialog actions are misaligned.
+- The “不正确” action should be removed.
+- Required sections: understood goal, requested changes, preserved items, risks/notes.
+- Bottom actions: “稍后继续” and “返回修改答案” as secondary actions; “确认理解” as the fixed primary action.
+
+### Plan diff
+- Show only changed sessions and exercises.
+- Use paired before/after cards with labels and set values aligned.
+- Highlight changed values and keep unchanged content out of the way.
+- Use fixed summary and action areas rather than one oversized modal.
+
+### Alignment
+- All metric labels must share one horizontal baseline.
+- kg, reps and RPE values must share one value baseline.
+- The set number and completion control remain fixed at the row edges.
+
+### Final implementation and release verification
+- Custom-template detail pages expose the name, description, AI-parsed structure, original text and local images.
+- A confirmed plan edit is persisted as a background result; the pending plan is only replaced after the user reviews the before/after page and applies it.
+- Before/after review lists only changed actions and groups them into independently collapsible week cards.
+- The test viewport initially placed the first week header beneath the fixed action bar; tests now scroll the header into view before toggling it.
+- Full regression suite: 85 passing tests.
+- Android APK: version 1.2.2, versionCode 16, `powerbit`, APK Signature Scheme v2, bundled SQLite for ARMv7, ARM64 and x86_64.
+- Windows runtime and installer: 1.2.2+16; silent upgrade completed and the existing local database remained present.

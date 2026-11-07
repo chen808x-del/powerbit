@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-07
-- Version: 1.2.0
-- Build: 14
+- Version: 1.2.2
+- Build: 16
 
 ## Automated verification
 
@@ -10,20 +10,22 @@
 | --- | --- |
 | Dart formatting | Passed; all Dart sources formatted |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 80 tests |
+| `flutter test` | Passed, 85 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
 | Windows installer | Passed; silent per-user install and installed-app launch |
 | Windows first-run database creation | Passed; local SQLite database created |
+| Windows 1.2.2 upgrade | Passed; installed runtime reports 1.2.2+16 and the existing database remains present |
 | Windows automatic recovery point | Passed |
 | Bundled SQLite native libraries | Passed; Android ARMv7/ARM64/x86_64 and Windows DLL present |
 | Bundled design fonts | Passed; Noto Sans SC and Barlow Condensed assets present |
 | APK signature verification | Passed with APK Signature Scheme v2; personal sideload certificate is the Android debug signer |
-| APK package metadata | Passed; package ID retained and `powerbit` app label present |
+| APK package metadata | Passed; version 1.2.2, versionCode 16, package ID retained and `powerbit` app label present |
 | Launcher icon assets | Passed; legacy, round and adaptive Android icons generated from the supplied artwork |
 | Windows icon resources | Passed; multi-size ICO used by the executable and installer |
 | Template/document extraction | Passed for TXT, CSV, DOCX, XLSX and PDF fixtures |
+| Android picker launch fallback | Passed compilation; photo picker falls back to document image picker on launch failure |
 
 ## Automated coverage highlights
 
@@ -72,6 +74,11 @@
 - Image, PDF, TXT, CSV, XLSX and DOCX import supports five files at 20MB each; empty scanned PDFs are retained with an actionable warning.
 - Completed workout sets receive row-level green emphasis.
 - The manual plan-day picker has a fixed spacious header with an independently scrolling list.
+- AI summaries use structured goal/change/preserve/risk sections in a full-screen confirmation page.
+- Plan differences show only changed exercises in aligned before/after cards grouped by collapsible week.
+- Set-number, kg, reps and RPE now share locked metric label and value slots.
+- Saved custom templates open into a detail page with their description, parsed structure, source text and local images.
+- AI plan revisions continue in the background after leaving the confirmation flow, with completion and failure notices plus a return action.
 - The product is branded as `powerbit` across the in-app title, Android label, Windows window and installer.
 - Android legacy, round and adaptive launcher icons use the supplied artwork.
 - Windows executable resources and installer use a multi-resolution version of the supplied icon.
@@ -89,6 +96,7 @@ The following checks require resources not present in the current environment:
    - APK build, signature and metadata checks pass.
    - No physical Android device is connected.
    - The local Android emulator remains offline because the Windows host lacks a usable hypervisor driver. Installing that driver requires administrator approval.
+   - The Android 15 OnePlus image-picker crash fix requires a final smoke test with the new `1.2.2` APK on the user's phone.
 2. Live AI provider smoke test.
    - Request/response behavior is covered with a mock HTTP service.
    - No user API Key or service endpoint was supplied for a live call.
@@ -104,8 +112,15 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerbit-1.2.0.apk`
-- `dist/powerbit-Setup-1.2.0.exe`
+- `dist/powerbit-1.2.2.apk`
+- `dist/powerbit-Setup-1.2.2.exe`
+
+SHA-256:
+
+```text
+CD0A57E17D26A8BA61F233C9F8BCB78DB1A4607E4DF403046C574EEC1BF6BC78  powerbit-1.2.2.apk
+A1F59168CA5CE4FCCCC40C24482E6CC1953A93266261C6DE7BB47C9C96CBB501  powerbit-Setup-1.2.2.exe
+```
 
 ## Build commands
 

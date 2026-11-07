@@ -1,13 +1,13 @@
-# Task Plan: AI clarification and training UI refinement
+# Task Plan: Fix Android picker crash and redesign review screens
 
 ## Goal
-Implement resilient AI clarification for template import and pending-plan revision, add image/document import, refine workout set rows and the plan-day picker, and ship the updated powerbit release.
+Fix the Android 15 image picker crash, make workout values precisely aligned, and replace the long clarification/diff dialogs with structured full-screen review experiences.
 
 ## Next Step
-No implementation work remains for this task.
+No implementation work remains. The new 1.2.2 packages are ready for user smoke testing.
 
 ## Current Phase
-Phase 18
+Phase 22
 
 ## Phases
 
@@ -118,6 +118,30 @@ Phase 18
 - [x] Build, verify and package Android and Windows releases
 - **Status:** complete
 
+### Phase 19: Android Picker Crash Fix
+- [x] Add Android 15 photo-picker launch fallback
+- [x] Catch picker launch/copy failures without terminating the app
+- [x] Verify multi-image selection and file selection
+- **Status:** complete
+
+### Phase 20: Structured Summary & Diff Review
+- [x] Convert AI summaries into structured confirmation data
+- [x] Replace the summary dialog with a full-screen review page
+- [x] Replace the diff dialog with fast before/after comparison cards
+- **Status:** complete
+
+### Phase 21: Metric Alignment & Regression
+- [x] Align the set number, kg, reps and RPE on shared label and value baselines
+- [x] Preserve the note card and green completed-row treatment
+- [x] Add widget coverage for both review pages and picker-safe behavior
+- **Status:** complete
+
+### Phase 22: Verification & Release
+- [x] Run formatting, analysis and the full test suite
+- [x] Build and verify Android and Windows packages
+- [x] Verify installer upgrade and local data preservation
+- **Status:** complete
+
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
@@ -133,7 +157,16 @@ Phase 18
 | Revise plans through validated patches | Avoids truncating a complete 10-week, 30-session JSON document and protects untouched sessions. |
 | Preserve all schedule defaults | The pending plan keeps its weeks, dates and session count unless the user confirms a schedule change during clarification. |
 | Use native platform pickers | Avoids the Windows Developer Mode requirement introduced by the file_selector plugin. |
+| Use full-screen review pages | Long AI summaries and set diffs need scrolling, fixed actions and clear visual comparison on phones. |
+| Fall back from Android Photo Picker to the document picker | OEM picker availability and implementation differ even on recent Android versions. |
+| Keep the summary as structured AI JSON | Short goal/change/preserve/risk sections are easier to scan than a paragraph inside a dialog. |
+| Compare only changed exercises | Removes irrelevant weeks and keeps the decision focused on actual plan differences. |
+| Group differences into collapsible week cards | Keeps a 10-week review scannable while preserving full set detail on demand. |
+| Keep AI revision running outside the review route | The user can leave the confirmation page without losing generation or blocking the app. |
+| Open saved custom templates into a dedicated detail page | Users can inspect the original source and AI interpretation without starting a new import. |
 
 ## Errors Encountered
 | Error | Resolution |
 |-------|------------|
+| Weekly diff header was below the fixed action bar in the compact test viewport | Scroll the header into view before tapping. |
+| Navigation test lacked a Riverpod scope after background-job listening was added | Wrap the test app in `ProviderScope`. |

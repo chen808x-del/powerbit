@@ -121,6 +121,32 @@ void main() {
       expect(result.summary, contains('两次卧推'));
     },
   );
+
+  test('returns structured clarification summary sections', () async {
+    final client = MockClient((request) async {
+      return _chatResponse({
+        'goal': '保持现有日程，将卧推增加到每周两次',
+        'changes': ['周五训练增加第二次卧推', '每个训练日增加一个三头动作'],
+        'preserved': ['保持10周、每周3练和原训练日期'],
+        'risks': ['周五训练时间可能超过原计划'],
+      });
+    });
+    final container = await _container(database, secrets, client);
+    addTearDown(container.dispose);
+
+    final summary = await container
+        .read(aiClarificationServiceProvider)
+        .summarizePlanRevision(
+          plan: _plan(),
+          request: '一周2推，并增加三头单关节动作',
+          session: const ClarificationSession(),
+        );
+
+    expect(summary.goal, contains('每周两次'));
+    expect(summary.changes, hasLength(2));
+    expect(summary.preserved.single, contains('训练日期'));
+    expect(summary.risks.single, contains('训练时间'));
+  });
 }
 
 Future<ProviderContainer> _container(

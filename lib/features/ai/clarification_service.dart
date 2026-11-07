@@ -116,7 +116,7 @@ ${correction.isEmpty ? '无' : correction}
     );
   }
 
-  Future<String> summarizeTemplate({
+  Future<ClarificationSummary> summarizeTemplate({
     required String name,
     required String description,
     required String content,
@@ -133,8 +133,10 @@ ${content.isEmpty ? '无' : content}
 问答记录：
 ${session.promptTranscript}
 
-总结必须包含：模板结构、周期和强度安排、动作选择原则、尚未确认但将采用的合理假设。
-返回JSON：{"summary":"中文总结"}。不要输出Markdown。
+请整理为结构化总结，内容必须包含模板结构、周期与强度安排、动作选择原则，以及尚未确认但将采用的合理假设。
+返回JSON：
+{"goal":"一句话概括模板","changes":["模板结构与周期安排"],"preserved":["保持不变或已经明确的内容"],"risks":["待确认假设或风险"]}
+每个数组使用简短、可扫读的中文条目。不要输出Markdown。
 ''';
     final imageParts = await _encodedImageParts(imagePaths);
     return _completeSummary([
@@ -149,7 +151,7 @@ ${session.promptTranscript}
     ], maxTokens: AiTokenBudgets.templateParsing);
   }
 
-  Future<String> summarizePlanRevision({
+  Future<ClarificationSummary> summarizePlanRevision({
     required TrainingPlan plan,
     required String request,
     required ClarificationSession session,
@@ -161,9 +163,11 @@ ${session.promptTranscript}
 用户要求：$request
 问答记录：
 ${session.promptTranscript}
-总结必须明确列出：将修改的训练日、动作、组数/重量/RPE、是否改变日程，以及不会改动的范围。
+请整理为结构化总结，明确列出将修改的训练日、动作、组数/重量/RPE、是否改变日程，以及不会改动的范围。
 默认保持${plan.weeks}周、每周${plan.trainingDaysPerWeek}练、原开始日期和${plan.sessions.length}个训练日。
-返回JSON：{"summary":"中文总结"}。不要生成或输出修改后的完整计划，不要输出Markdown。
+返回JSON：
+{"goal":"一句话概括修改目标","changes":["将修改的训练日、动作和组数"],"preserved":["明确保持不变的日程和内容"],"risks":["潜在时长、恢复或动作冲突"]}
+每个数组使用简短、可扫读的中文条目。不要生成或输出修改后的完整计划，不要输出Markdown。
 ''';
     return _completeSummary([
       {'role': 'system', 'content': '你是谨慎的力量举教练，只返回JSON。'},
@@ -282,7 +286,7 @@ ${session.promptTranscript}
     }
   }
 
-  Future<String> _completeSummary(
+  Future<ClarificationSummary> _completeSummary(
     List<Map<String, dynamic>> messages, {
     required int maxTokens,
   }) async {
@@ -291,11 +295,11 @@ ${session.promptTranscript}
         messages: messages,
         maxTokens: maxTokens,
       );
-      final summary = decoded['summary'] as String?;
-      if (summary == null || summary.trim().isEmpty) {
+      final summary = ClarificationSummary.fromAiJson(decoded);
+      if (summary.promptText.trim().isEmpty) {
         throw const FormatException('摘要为空');
       }
-      return summary.trim();
+      return summary;
     } on Object catch (error) {
       throw AiRequestException('AI 总结生成失败：$error');
     }

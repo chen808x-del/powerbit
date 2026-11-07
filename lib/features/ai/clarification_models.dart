@@ -114,6 +114,88 @@ class ClarificationRound {
   }
 }
 
+class ClarificationSummary {
+  const ClarificationSummary({
+    required this.goal,
+    required this.changes,
+    required this.preserved,
+    required this.risks,
+    this.raw = '',
+  });
+
+  final String goal;
+  final List<String> changes;
+  final List<String> preserved;
+  final List<String> risks;
+  final String raw;
+
+  String get promptText {
+    final buffer = StringBuffer();
+    if (goal.trim().isNotEmpty) buffer.writeln('目标：${goal.trim()}');
+    _writeList(buffer, '将修改', changes);
+    _writeList(buffer, '保持不变', preserved);
+    _writeList(buffer, '注意事项', risks);
+    if (buffer.isEmpty && raw.trim().isNotEmpty) buffer.write(raw.trim());
+    return buffer.toString().trim();
+  }
+
+  Map<String, dynamic> toJson() => {
+    'goal': goal,
+    'changes': changes,
+    'preserved': preserved,
+    'risks': risks,
+    'raw': raw,
+  };
+
+  factory ClarificationSummary.fromJson(Map<String, dynamic> json) {
+    return ClarificationSummary(
+      goal: json['goal'] as String? ?? '',
+      changes: List<String>.from(json['changes'] as List? ?? const []),
+      preserved: List<String>.from(json['preserved'] as List? ?? const []),
+      risks: List<String>.from(json['risks'] as List? ?? const []),
+      raw: json['raw'] as String? ?? '',
+    );
+  }
+
+  factory ClarificationSummary.fromAiJson(Map<String, dynamic> json) {
+    return ClarificationSummary(
+      goal: json['goal'] as String? ?? json['summary'] as String? ?? '',
+      changes: List<String>.from(
+        json['changes'] as List? ?? json['modifications'] as List? ?? const [],
+      ),
+      preserved: List<String>.from(
+        json['preserved'] as List? ?? json['unchanged'] as List? ?? const [],
+      ),
+      risks: List<String>.from(
+        json['risks'] as List? ?? json['notes'] as List? ?? const [],
+      ),
+      raw: json['summary'] as String? ?? '',
+    );
+  }
+
+  factory ClarificationSummary.fromLegacy(String value) {
+    return ClarificationSummary(
+      goal: '',
+      changes: const [],
+      preserved: const [],
+      risks: const [],
+      raw: value,
+    );
+  }
+
+  static void _writeList(
+    StringBuffer buffer,
+    String title,
+    List<String> values,
+  ) {
+    if (values.isEmpty) return;
+    buffer.writeln('$title：');
+    for (final value in values) {
+      buffer.writeln('- $value');
+    }
+  }
+}
+
 class ClarificationSession {
   const ClarificationSession({
     this.rounds = const [],
@@ -122,7 +204,7 @@ class ClarificationSession {
   });
 
   final List<ClarificationRound> rounds;
-  final String? summary;
+  final ClarificationSummary? summary;
   final String supplementalText;
 
   ClarificationSession addRound(ClarificationRound round) {
@@ -153,7 +235,7 @@ class ClarificationSession {
     );
   }
 
-  ClarificationSession withSummary(String value) {
+  ClarificationSession withSummary(ClarificationSummary value) {
     return ClarificationSession(
       rounds: rounds,
       summary: value,
@@ -192,7 +274,7 @@ class ClarificationSession {
 
   Map<String, dynamic> toJson() => {
     'rounds': rounds.map((round) => round.toJson()).toList(),
-    'summary': summary,
+    'summary': summary?.toJson(),
     'supplementalText': supplementalText,
   };
 
@@ -205,7 +287,7 @@ class ClarificationSession {
             ),
           )
           .toList(),
-      summary: json['summary'] as String?,
+      summary: _parseSummary(json['summary']),
       supplementalText: json['supplementalText'] as String? ?? '',
     );
   }
@@ -217,5 +299,15 @@ class ClarificationSession {
     return ClarificationSession.fromJson(
       jsonDecode(value) as Map<String, dynamic>,
     );
+  }
+
+  static ClarificationSummary? _parseSummary(Object? value) {
+    if (value is Map) {
+      return ClarificationSummary.fromJson(Map<String, dynamic>.from(value));
+    }
+    if (value is String && value.isNotEmpty) {
+      return ClarificationSummary.fromLegacy(value);
+    }
+    return null;
   }
 }

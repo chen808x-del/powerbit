@@ -1674,10 +1674,10 @@ class _WorkoutSetRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Expanded(
-                  flex: 3,
                   child: _ActualNumberField(
                     fieldKey: ValueKey('weight-field-$setIndex'),
                     inputKey: ValueKey('weight-input-$setIndex'),
+                    valueKey: ValueKey('weight-value-$setIndex'),
                     value: set.actualWeightKg ?? set.planned.weightKg,
                     label: 'kg',
                     enabled: !done && !skipped,
@@ -1688,10 +1688,10 @@ class _WorkoutSetRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Expanded(
-                  flex: 2,
                   child: _ActualNumberField(
                     fieldKey: ValueKey('reps-field-$setIndex'),
                     inputKey: ValueKey('reps-input-$setIndex'),
+                    valueKey: ValueKey('reps-value-$setIndex'),
                     value: (set.actualReps ?? set.planned.reps).toDouble(),
                     label: '次',
                     enabled: !done && !skipped,
@@ -1702,9 +1702,9 @@ class _WorkoutSetRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Expanded(
-                  flex: 3,
                   child: _RpeField(
                     fieldKey: ValueKey('rpe-field-$setIndex'),
+                    valueKey: ValueKey('rpe-value-$setIndex'),
                     value: set.actualRpe ?? set.planned.rpe,
                     enabled: !done && !skipped,
                     accented: done,
@@ -1793,6 +1793,7 @@ class _ActualNumberField extends StatelessWidget {
   const _ActualNumberField({
     required this.fieldKey,
     required this.inputKey,
+    required this.valueKey,
     required this.value,
     required this.label,
     required this.enabled,
@@ -1802,11 +1803,73 @@ class _ActualNumberField extends StatelessWidget {
 
   final Key fieldKey;
   final Key inputKey;
+  final Key valueKey;
   final double value;
   final String label;
   final bool enabled;
   final bool accented;
   final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return _MetricCell(
+      fieldKey: fieldKey,
+      valueKey: valueKey,
+      label: label,
+      accented: accented,
+      child: IgnorePointer(
+        ignoring: !enabled,
+        child: TextFormField(
+          key: inputKey,
+          initialValue: value == value.roundToDouble()
+              ? value.toInt().toString()
+              : '$value',
+          readOnly: !enabled,
+          textAlignVertical: TextAlignVertical.center,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: TextStyle(
+            fontFamily: 'BarlowCondensed',
+            fontSize: 18,
+            height: 1,
+            fontWeight: FontWeight.w800,
+            color: accented ? Colors.white : AppColors.ink,
+          ),
+          cursorColor: accented ? Colors.white : _WorkoutColors.accent,
+          decoration: const InputDecoration(
+            filled: false,
+            isCollapsed: true,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            errorBorder: InputBorder.none,
+            focusedErrorBorder: InputBorder.none,
+            contentPadding: EdgeInsets.fromLTRB(8, 0, 6, 0),
+          ),
+          onChanged: (text) {
+            final parsed = double.tryParse(text);
+            if (parsed != null) onChanged(parsed);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _MetricCell extends StatelessWidget {
+  const _MetricCell({
+    required this.fieldKey,
+    required this.valueKey,
+    required this.label,
+    required this.child,
+    required this.accented,
+  });
+
+  final Key fieldKey;
+  final Key valueKey;
+  final String label;
+  final Widget child;
+  final bool accented;
 
   @override
   Widget build(BuildContext context) {
@@ -1816,52 +1879,31 @@ class _ActualNumberField extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.fade,
-              softWrap: false,
-              style: TextStyle(
-                color: accented ? Colors.white : _WorkoutColors.muted,
-                fontSize: 11,
-                height: 1,
-                fontWeight: FontWeight.w700,
+          SizedBox(
+            height: 23,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.fade,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: accented ? Colors.white : _WorkoutColors.muted,
+                    fontSize: 11,
+                    height: 1,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
           ),
           Expanded(
-            child: IgnorePointer(
-              ignoring: !enabled,
-              child: TextFormField(
-                key: inputKey,
-                initialValue: value == value.roundToDouble()
-                    ? value.toInt().toString()
-                    : '$value',
-                readOnly: !enabled,
-                textAlignVertical: TextAlignVertical.center,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                style: TextStyle(
-                  fontFamily: 'BarlowCondensed',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: accented ? Colors.white : AppColors.ink,
-                ),
-                cursorColor: accented ? Colors.white : _WorkoutColors.accent,
-                decoration: const InputDecoration(
-                  filled: false,
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.fromLTRB(8, 2, 6, 8),
-                ),
-                onChanged: (text) {
-                  final parsed = double.tryParse(text);
-                  if (parsed != null) onChanged(parsed);
-                },
-              ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(key: valueKey, height: 34, child: child),
             ),
           ),
         ],
@@ -1873,6 +1915,7 @@ class _ActualNumberField extends StatelessWidget {
 class _RpeField extends StatelessWidget {
   const _RpeField({
     required this.fieldKey,
+    required this.valueKey,
     required this.value,
     required this.enabled,
     this.accented = false,
@@ -1880,6 +1923,7 @@ class _RpeField extends StatelessWidget {
   });
 
   final Key fieldKey;
+  final Key valueKey;
   final double value;
   final bool enabled;
   final bool accented;
@@ -1888,64 +1932,48 @@ class _RpeField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalized = ((value * 2).round() / 2).clamp(5.0, 10.0);
-    return SizedBox(
-      key: fieldKey,
-      height: 70,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
-            child: Text(
-              'RPE',
-              style: TextStyle(
+    return _MetricCell(
+      fieldKey: fieldKey,
+      valueKey: valueKey,
+      label: 'RPE',
+      accented: accented,
+      child: IgnorePointer(
+        ignoring: !enabled,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<double>(
+              value: normalized,
+              isExpanded: true,
+              isDense: true,
+              iconSize: 16,
+              icon: Icon(
+                Icons.arrow_drop_down,
+                size: 16,
                 color: accented ? Colors.white : _WorkoutColors.muted,
-                fontSize: 11,
+              ),
+              style: TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontSize: 18,
                 height: 1,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
+                color: accented ? Colors.white : AppColors.ink,
               ),
-            ),
-          ),
-          Expanded(
-            child: IgnorePointer(
-              ignoring: !enabled,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<double>(
-                    value: normalized,
-                    isExpanded: true,
-                    isDense: true,
-                    iconSize: 16,
-                    icon: Icon(
-                      Icons.arrow_drop_down,
-                      size: 16,
-                      color: accented ? Colors.white : _WorkoutColors.muted,
+              items: [
+                for (var half = 10; half <= 20; half++)
+                  DropdownMenuItem(
+                    value: half / 2,
+                    child: Text(
+                      half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5',
                     ),
-                    style: TextStyle(
-                      fontFamily: 'BarlowCondensed',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: accented ? Colors.white : AppColors.ink,
-                    ),
-                    items: [
-                      for (var half = 10; half <= 20; half++)
-                        DropdownMenuItem(
-                          value: half / 2,
-                          child: Text(
-                            half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5',
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (enabled && value != null) onChanged(value);
-                    },
                   ),
-                ),
-              ),
+              ],
+              onChanged: (value) {
+                if (enabled && value != null) onChanged(value);
+              },
             ),
           ),
-        ],
+        ),
       ),
     );
   }
