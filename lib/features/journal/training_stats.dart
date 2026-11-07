@@ -25,9 +25,7 @@ abstract final class TrainingStats {
       for (final exercise in workout.exercises.where(
         (exercise) => exercise.type == lift,
       )) {
-        for (final set in exercise.sets.where(
-          (set) => set.status == SetStatus.completed,
-        )) {
+        for (final set in exercise.sets.where((set) => set.isPerformed)) {
           final weight = set.actualWeightKg ?? set.planned.weightKg;
           final reps = set.actualReps ?? set.planned.reps;
           final rpe = set.actualRpe ?? set.planned.rpe;

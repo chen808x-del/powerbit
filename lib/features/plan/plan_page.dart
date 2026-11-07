@@ -30,14 +30,13 @@ class PlanPage extends ConsumerWidget {
       padding: appPagePadding(context, top: 22, bottom: 28),
       children: [
         AppPageHeader(
-          title: '计划',
           subtitle: pendingPlan != null
               ? '有一份已生成计划等待确认'
               : active.value == null
               ? '当前没有执行中的计划'
               : '正在执行的训练计划',
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 20),
         if (revisionJob.status != PlanRevisionJobStatus.idle) ...[
           _BackgroundRevisionCard(
             job: revisionJob,

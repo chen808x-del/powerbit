@@ -204,3 +204,22 @@ Navigation: a loaded bottom rail with one highlighted plate
 - Journal details expose edit and copy-to-date actions for both completed workouts and planned sessions.
 - Copying preserves movement values while resetting all sets to pending and removing notes, feelings, completion and skipped states.
 - Target-day conflicts offer overwrite, add another workout, or cancel. Overwrite with multiple sessions opens a specific-session selector.
+
+## 2026-11-07 Home one-screen, journal actions and statistics repair
+
+### Verified root causes
+
+- The local database held two workouts on 2026-11-07: one completed session with only 1 of 12 sets ticked, and one copied bench session still `inProgress`. `TrainingStats` accepted only ticked sets of completed workouts, so squat produced a single point and bench produced none.
+- `_ChartCard` used `minX: 0` and `maxX: points.length - 1`, which collapses to a zero-width axis for a single point, so the only dot was pinned to the left edge.
+- `WorkoutRepository.findSync` only looked up `workout_<sessionId>`; copied workouts use `copied_workout_<uuid>` ids, so `startOrResume` created a duplicate instead of resuming.
+- `HomePage` used `plan.sessionOn(today)`, which returns the first session of the day only, hiding every additional session.
+- The set row mixed a `TextFormField` for kg/reps with a `DropdownButton` for RPE and an absolutely positioned RPE arrow inside the value slot, so the three values could not share a baseline.
+
+### Confirmed decisions
+
+- The workout header exposes `完成` instead of `返回`; finishing always asks `完成训练？` first and then runs the existing feeling/supplement review.
+- Statistics count sets that are either ticked complete or still pending with a recorded weight or reps. Skipped and empty sets never count, and only completed workouts enter the statistics.
+- Journal volume uses the same rule so the day summary and the charts always agree.
+- Deleting a training removes only the workout record; the plan day stays and can be started again.
+- A date without records opens an empty state whose `添加训练` creates a blank workout that is not linked to a plan session.
+- The home page shows the dark hero card only when the day has exactly one training; multi-training days use compact rows so the page still fits one screen.

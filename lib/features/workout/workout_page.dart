@@ -13,9 +13,17 @@ import 'workout_log.dart';
 import 'workout_repository.dart';
 
 class WorkoutPage extends ConsumerStatefulWidget {
-  const WorkoutPage({super.key, required this.sessionId});
+  const WorkoutPage({super.key, this.sessionId, this.workoutId})
+    : assert(
+        sessionId != null || workoutId != null,
+        'WorkoutPage needs a sessionId or a workoutId',
+      );
 
-  final String sessionId;
+  /// Plan session to start or resume.
+  final String? sessionId;
+
+  /// Existing workout record, used for journal-created blank workouts.
+  final String? workoutId;
 
   @override
   ConsumerState<WorkoutPage> createState() => _WorkoutPageState();
@@ -23,7 +31,6 @@ class WorkoutPage extends ConsumerStatefulWidget {
 
 class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   WorkoutLog? _workout;
-  TrainingPlan? _plan;
   PlanSession? _session;
   final _titleController = TextEditingController();
   String? _error;
@@ -55,6 +62,28 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
 
   Future<void> _load() async {
     try {
+      final workoutId = widget.workoutId;
+      if (workoutId != null) {
+        final workout = await ref
+            .read(workoutRepositoryProvider)
+            .findById(workoutId);
+        if (workout == null) throw StateError('找不到这次训练');
+        final plan = await ref.read(activePlanProvider.future);
+        PlanSession? session;
+        for (final item in plan?.sessions ?? const <PlanSession>[]) {
+          if (item.id == workout.sessionId) {
+            session = item;
+            break;
+          }
+        }
+        if (!mounted) return;
+        setState(() {
+          _session = session;
+          _workout = workout;
+          _titleController.text = workout.title;
+        });
+        return;
+      }
       final plan = await ref.read(activePlanProvider.future);
       if (plan == null) throw StateError('没有当前训练计划');
       PlanSession? session;
@@ -70,7 +99,6 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
           .startOrResume(plan: plan, session: session);
       if (!mounted) return;
       setState(() {
-        _plan = plan;
         _session = session;
         _workout = workout;
         _titleController.text = workout.title;
@@ -88,7 +116,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
         body: Center(child: Text(_error!)),
       );
     }
-    if (_workout == null || _plan == null || _session == null) {
+    if (_workout == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
@@ -107,7 +135,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
               onEditTitle: () => setState(() => _editingTitle = true),
               onFinishTitle: _finishTitleEditing,
               onTitleSubmitted: (_) => _finishTitleEditing(),
-              onReturn: _minimize,
+              onFinish: _requestEnd,
             ),
           ),
           Expanded(child: _buildOverview()),
@@ -623,7 +651,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
                   ),
                 ),
                 const Spacer(),
-                if (_session!.isDeload) const Chip(label: Text('减载周')),
+                if (_session?.isDeload ?? false) const Chip(label: Text('减载周')),
               ],
             ),
             const SizedBox(height: 10),
@@ -865,7 +893,10 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
         : workout.copyWith(title: enteredTitle);
     setState(() => _workout = updated);
     ref.read(workoutRepositoryProvider).save(updated);
-    ref.invalidate(workoutBySessionProvider(widget.sessionId));
+    final sessionId = widget.sessionId;
+    if (sessionId != null) {
+      ref.invalidate(workoutBySessionProvider(sessionId));
+    }
     ref.invalidate(workoutLogsProvider);
     ref.invalidate(workoutByIdProvider(updated.id));
   }
@@ -993,34 +1024,33 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   }
 
   Future<void> _requestEnd() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final pending = _workout!.exercises
         .expand((exercise) => exercise.sets)
-        .any((set) => set.status == SetStatus.pending);
-    if (pending) {
-      final action = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('还有未完成的组'),
-          content: const Text('可以选择继续训练，或结束并保留未完成状态。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, 'continue'),
-              child: const Text('继续训练'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, 'abandon'),
-              child: const Text('放弃未完成部分'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, 'keep'),
-              child: const Text('结束并保留'),
-            ),
-          ],
+        .where((set) => set.status == SetStatus.pending)
+        .length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('完成训练？'),
+        content: Text(
+          pending > 0
+              ? '还有 $pending 个组未完成，完成后这些组会保留为未完成状态。'
+              : '完成后会记录本次训练的感受，并结束本次训练。',
         ),
-      );
-      if (action == null || action == 'continue') return;
-    }
-    if (!mounted) return;
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('完成训练'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
 
     final feeling = await showDialog<WorkoutFeeling>(
       context: context,
@@ -1093,7 +1123,10 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
         comment: comment,
       ),
     );
-    ref.invalidate(workoutBySessionProvider(widget.sessionId));
+    final sessionId = widget.sessionId;
+    if (sessionId != null) {
+      ref.invalidate(workoutBySessionProvider(sessionId));
+    }
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -1128,7 +1161,7 @@ class _WorkoutHeader extends StatelessWidget {
     required this.onEditTitle,
     required this.onFinishTitle,
     required this.onTitleSubmitted,
-    required this.onReturn,
+    required this.onFinish,
   });
 
   final String elapsed;
@@ -1139,7 +1172,7 @@ class _WorkoutHeader extends StatelessWidget {
   final VoidCallback onEditTitle;
   final VoidCallback onFinishTitle;
   final ValueChanged<String> onTitleSubmitted;
-  final VoidCallback onReturn;
+  final VoidCallback onFinish;
 
   @override
   Widget build(BuildContext context) {
@@ -1178,8 +1211,8 @@ class _WorkoutHeader extends StatelessWidget {
                   minimumSize: const Size(84, 46),
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                 ),
-                onPressed: onReturn,
-                child: const Text('返回'),
+                onPressed: onFinish,
+                child: const Text('完成'),
               ),
             ],
           ),
@@ -1655,8 +1688,8 @@ class _WorkoutSetRow extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 36,
-                  height: 70,
+                  width: 34,
+                  height: 62,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: done
@@ -1672,9 +1705,9 @@ class _WorkoutSetRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
                 Expanded(
-                  child: _ActualNumberField(
+                  child: _MetricValueField(
                     fieldKey: ValueKey('weight-field-$setIndex'),
                     inputKey: ValueKey('weight-input-$setIndex'),
                     valueKey: ValueKey('weight-value-$setIndex'),
@@ -1686,9 +1719,9 @@ class _WorkoutSetRow extends StatelessWidget {
                         onChanged(set.copyWith(actualWeightKg: value)),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
                 Expanded(
-                  child: _ActualNumberField(
+                  child: _MetricValueField(
                     fieldKey: ValueKey('reps-field-$setIndex'),
                     inputKey: ValueKey('reps-input-$setIndex'),
                     valueKey: ValueKey('reps-value-$setIndex'),
@@ -1700,22 +1733,25 @@ class _WorkoutSetRow extends StatelessWidget {
                         onChanged(set.copyWith(actualReps: value.round())),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
                 Expanded(
-                  child: _RpeField(
+                  child: _MetricValueField(
                     fieldKey: ValueKey('rpe-field-$setIndex'),
+                    inputKey: ValueKey('rpe-input-$setIndex'),
                     valueKey: ValueKey('rpe-value-$setIndex'),
                     value: set.actualRpe ?? set.planned.rpe,
+                    label: 'RPE',
                     enabled: !done && !skipped,
                     accented: done,
+                    picker: _pickRpe,
                     onChanged: (value) =>
                         onChanged(set.copyWith(actualRpe: value)),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
                 SizedBox(
-                  width: 40,
-                  height: 70,
+                  width: 38,
+                  height: 62,
                   child: IconButton.filled(
                     padding: EdgeInsets.zero,
                     style: IconButton.styleFrom(
@@ -1738,7 +1774,8 @@ class _WorkoutSetRow extends StatelessWidget {
                   ),
                 ),
                 SizedBox(
-                  width: 26,
+                  width: 24,
+                  height: 62,
                   child: IconButton(
                     padding: EdgeInsets.zero,
                     visualDensity: VisualDensity.compact,
@@ -1789,8 +1826,8 @@ class _WorkoutSetRow extends StatelessWidget {
       value == value.roundToDouble() ? value.toInt().toString() : '$value';
 }
 
-class _ActualNumberField extends StatelessWidget {
-  const _ActualNumberField({
+class _MetricValueField extends StatefulWidget {
+  const _MetricValueField({
     required this.fieldKey,
     required this.inputKey,
     required this.valueKey,
@@ -1799,6 +1836,7 @@ class _ActualNumberField extends StatelessWidget {
     required this.enabled,
     this.accented = false,
     required this.onChanged,
+    this.picker,
   });
 
   final Key fieldKey;
@@ -1810,48 +1848,96 @@ class _ActualNumberField extends StatelessWidget {
   final bool accented;
   final ValueChanged<double> onChanged;
 
+  /// When set, the field is read-only and tapping opens a picker sheet.
+  final Future<double?> Function(BuildContext context, double current)? picker;
+
+  @override
+  State<_MetricValueField> createState() => _MetricValueFieldState();
+}
+
+class _MetricValueFieldState extends State<_MetricValueField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: _formatMetric(widget.value),
+  );
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void didUpdateWidget(covariant _MetricValueField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value == oldWidget.value) return;
+    // Editable fields own their text while focused; picker fields never do.
+    if (widget.picker == null && _focusNode.hasFocus) return;
+    final text = _formatMetric(widget.value);
+    if (_controller.text != text) {
+      _controller.text = text;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final picker = widget.picker;
+    final interactive = widget.enabled;
     return _MetricCell(
-      fieldKey: fieldKey,
-      valueKey: valueKey,
-      label: label,
-      accented: accented,
-      child: IgnorePointer(
-        ignoring: !enabled,
-        child: TextFormField(
-          key: inputKey,
-          initialValue: value == value.roundToDouble()
-              ? value.toInt().toString()
-              : '$value',
-          readOnly: !enabled,
-          textAlign: TextAlign.center,
-          textAlignVertical: TextAlignVertical.center,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: TextStyle(
-            fontFamily: 'BarlowCondensed',
-            fontSize: 20,
-            height: 1,
-            fontWeight: FontWeight.w800,
-            color: accented ? Colors.white : AppColors.ink,
-          ),
-          cursorColor: accented ? Colors.white : _WorkoutColors.accent,
-          decoration: const InputDecoration(
-            filled: false,
-            isCollapsed: true,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            disabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            errorBorder: InputBorder.none,
-            focusedErrorBorder: InputBorder.none,
-            contentPadding: EdgeInsets.zero,
-          ),
-          onChanged: (text) {
-            final parsed = double.tryParse(text);
-            if (parsed != null) onChanged(parsed);
-          },
+      fieldKey: widget.fieldKey,
+      valueKey: widget.valueKey,
+      label: widget.label,
+      accented: widget.accented,
+      showChevron: picker != null,
+      child: TextField(
+        key: widget.inputKey,
+        controller: _controller,
+        focusNode: _focusNode,
+        readOnly: !interactive || picker != null,
+        canRequestFocus: picker == null,
+        showCursor: picker == null && interactive,
+        enableInteractiveSelection: picker == null,
+        textAlign: TextAlign.center,
+        textAlignVertical: TextAlignVertical.center,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        cursorColor: widget.accented ? Colors.white : _WorkoutColors.accent,
+        strutStyle: const StrutStyle(
+          fontFamily: 'BarlowCondensed',
+          fontSize: 20,
+          height: 1,
+          forceStrutHeight: true,
         ),
+        style: TextStyle(
+          fontFamily: 'BarlowCondensed',
+          fontSize: 20,
+          height: 1,
+          fontWeight: FontWeight.w800,
+          color: widget.accented ? Colors.white : AppColors.ink,
+        ),
+        decoration: const InputDecoration(
+          filled: false,
+          isCollapsed: true,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          contentPadding: EdgeInsets.zero,
+        ),
+        onTap: picker == null || !interactive
+            ? null
+            : () async {
+                final picked = await picker(context, widget.value);
+                if (picked != null) widget.onChanged(picked);
+              },
+        onChanged: picker != null
+            ? null
+            : (text) {
+                final parsed = double.tryParse(text);
+                if (parsed != null) widget.onChanged(parsed);
+              },
       ),
     );
   }
@@ -1864,6 +1950,7 @@ class _MetricCell extends StatelessWidget {
     required this.label,
     required this.child,
     required this.accented,
+    this.showChevron = false,
   });
 
   final Key fieldKey;
@@ -1871,12 +1958,13 @@ class _MetricCell extends StatelessWidget {
   final String label;
   final Widget child;
   final bool accented;
+  final bool showChevron;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       key: fieldKey,
-      height: 70,
+      height: 62,
       child: Container(
         decoration: BoxDecoration(
           color: accented
@@ -1892,28 +1980,48 @@ class _MetricCell extends StatelessWidget {
         child: Column(
           children: [
             SizedBox(
-              height: 23,
+              height: 20,
               width: double.infinity,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.fade,
-                  softWrap: false,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: accented ? Colors.white : _WorkoutColors.muted,
-                    fontSize: 11,
-                    height: 1,
-                    fontWeight: FontWeight.w800,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      softWrap: false,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: accented ? Colors.white : _WorkoutColors.muted,
+                        fontSize: 11,
+                        height: 1,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
-                ),
+                  if (showChevron)
+                    Positioned(
+                      right: 2,
+                      top: 4,
+                      child: Icon(
+                        Icons.arrow_drop_down,
+                        size: 14,
+                        color: accented ? Colors.white70 : _WorkoutColors.muted,
+                      ),
+                    ),
+                ],
               ),
             ),
             Expanded(
               child: Center(
-                child: SizedBox(key: valueKey, height: 34, child: child),
+                child: SizedBox(
+                  key: valueKey,
+                  height: 30,
+                  width: double.infinity,
+                  child: child,
+                ),
               ),
             ),
           ],
@@ -1923,87 +2031,42 @@ class _MetricCell extends StatelessWidget {
   }
 }
 
-class _RpeField extends StatelessWidget {
-  const _RpeField({
-    required this.fieldKey,
-    required this.valueKey,
-    required this.value,
-    required this.enabled,
-    this.accented = false,
-    required this.onChanged,
-  });
+String _formatMetric(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : '$value';
 
-  final Key fieldKey;
-  final Key valueKey;
-  final double value;
-  final bool enabled;
-  final bool accented;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final normalized = ((value * 2).round() / 2).clamp(5.0, 10.0);
-    return _MetricCell(
-      fieldKey: fieldKey,
-      valueKey: valueKey,
-      label: 'RPE',
-      accented: accented,
-      child: IgnorePointer(
-        ignoring: !enabled,
-        child: Stack(
-          alignment: Alignment.center,
+Future<double?> _pickRpe(BuildContext context, double current) {
+  final normalized = ((current * 2).round() / 2).clamp(5.0, 10.0);
+  return showModalBottomSheet<double>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Positioned.fill(
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<double>(
-                  value: normalized,
-                  alignment: Alignment.center,
-                  isExpanded: true,
-                  isDense: true,
-                  icon: const SizedBox.shrink(),
-                  selectedItemBuilder: (context) => [
-                    for (var half = 10; half <= 20; half++)
-                      Center(
-                        child: Text(
-                          half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5',
-                        ),
-                      ),
-                  ],
-                  style: TextStyle(
-                    fontFamily: 'BarlowCondensed',
-                    fontSize: 20,
-                    height: 1,
-                    fontWeight: FontWeight.w800,
-                    color: accented ? Colors.white : AppColors.ink,
-                  ),
-                  items: [
-                    for (var half = 10; half <= 20; half++)
-                      DropdownMenuItem(
-                        value: half / 2,
-                        child: Text(
-                          half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5',
-                        ),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (enabled && value != null) onChanged(value);
-                  },
-                ),
-              ),
+            const Text(
+              '选择 RPE',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
-            Positioned(
-              right: 3,
-              child: IgnorePointer(
-                child: Icon(
-                  Icons.arrow_drop_down,
-                  size: 15,
-                  color: accented ? Colors.white70 : _WorkoutColors.muted,
-                ),
-              ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var half = 10; half <= 20; half++)
+                  ChoiceChip(
+                    label: Text(
+                      half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5',
+                    ),
+                    selected: half / 2 == normalized,
+                    onSelected: (_) => Navigator.pop(context, half / 2),
+                  ),
+              ],
             ),
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }

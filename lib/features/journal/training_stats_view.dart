@@ -28,17 +28,17 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, stackTrace) => Center(child: Text('读取统计失败：$error')),
       data: (workouts) {
+        final completed = workouts
+            .where((workout) => workout.status == WorkoutStatus.completed)
+            .toList();
         final cutoff = DateTime.now().subtract(Duration(days: _rangeDays));
-        final filtered = workouts
-            .where(
-              (workout) =>
-                  workout.status == WorkoutStatus.completed &&
-                  workout.date.isAfter(cutoff),
-            )
+        final filtered = completed
+            .where((workout) => workout.date.isAfter(cutoff))
             .toList();
         final points = TrainingStats.forLift(filtered, _lift);
+        final allPoints = TrainingStats.forLift(completed, _lift);
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
             SegmentedButton<LiftType>(
               segments: const [
@@ -51,7 +51,7 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
                 setState(() => _lift = selection.first);
               },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             DropdownButtonFormField<int>(
               initialValue: _rangeDays,
               decoration: const InputDecoration(labelText: '时间范围'),
@@ -65,27 +65,38 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
                 if (value != null) setState(() => _rangeDays = value);
               },
             ),
+            const SizedBox(height: 8),
+            const Text(
+              '统计口径：已结束训练中已勾选完成或已记录重量/次数的组，跳过与空组不计。',
+              style: TextStyle(
+                color: AppColors.steel,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
             const SizedBox(height: 16),
             if (points.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      Icon(Icons.show_chart, size: 48, color: AppColors.ember),
-                      SizedBox(height: 12),
-                      Text('这项动作还没有可统计的训练数据'),
-                      SizedBox(height: 6),
-                      Text(
-                        '完成一次训练后，容量和预估极限会出现在这里。',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.steel),
-                      ),
-                    ],
-                  ),
-                ),
+              _EmptyStats(
+                hasHistory: allPoints.isNotEmpty,
+                onShowAll: () => setState(() => _rangeDays = 3650),
               )
-            else ...[
+            else if (points.length == 1) ...[
+              _SinglePointCard(
+                title: '${_lift.label}训练容量',
+                unit: 'kg',
+                point: points.single,
+                value: points.single.volumeKg,
+                onTap: () => _openWorkout(points.single),
+              ),
+              const SizedBox(height: 14),
+              _SinglePointCard(
+                title: '${_lift.label}预估极限',
+                unit: 'kg',
+                point: points.single,
+                value: points.single.estimatedOneRepMaxKg,
+                onTap: () => _openWorkout(points.single),
+              ),
+            ] else ...[
               _ChartCard(
                 title: '${_lift.label}训练容量',
                 unit: 'kg',
@@ -140,6 +151,129 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
       : value.toStringAsFixed(1);
 }
 
+class _EmptyStats extends StatelessWidget {
+  const _EmptyStats({required this.hasHistory, required this.onShowAll});
+
+  final bool hasHistory;
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            const Icon(Icons.show_chart, size: 48, color: AppColors.ember),
+            const SizedBox(height: 12),
+            Text(
+              hasHistory ? '所选时间范围内没有记录' : '这项动作还没有可统计的训练数据',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              hasHistory
+                  ? '可以切换到「全部记录」查看更早的训练。'
+                  : '结束一次训练并记录重量、次数后，容量和预估极限会出现在这里。',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.steel),
+            ),
+            if (hasHistory) ...[
+              const SizedBox(height: 14),
+              OutlinedButton(onPressed: onShowAll, child: const Text('查看全部记录')),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SinglePointCard extends StatelessWidget {
+  const _SinglePointCard({
+    required this.title,
+    required this.unit,
+    required this.point,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String title;
+  final String unit;
+  final TrainingPoint point;
+  final double value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '单位：$unit',
+                style: const TextStyle(color: AppColors.steel, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _number(value),
+                    style: AppType.dataHero.copyWith(
+                      fontSize: 38,
+                      color: AppColors.plateGreen,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      unit,
+                      style: const TextStyle(
+                        color: AppColors.steel,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    DateFormat('M月d日').format(point.date),
+                    style: const TextStyle(color: AppColors.steel),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                '目前只有一次完成记录，完成下一次训练后这里会显示趋势曲线。',
+                style: TextStyle(color: AppColors.steel, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _number(double value) => value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toStringAsFixed(1);
+}
+
 class _ChartCard extends StatelessWidget {
   const _ChartCard({
     required this.title,
@@ -161,7 +295,11 @@ class _ChartCard extends StatelessWidget {
       for (var index = 0; index < points.length; index++)
         FlSpot(index.toDouble(), selector(points[index])),
     ];
-    final maxY = spots.map((spot) => spot.y).reduce((a, b) => a > b ? a : b);
+    final peak = spots.fold<double>(
+      0,
+      (top, spot) => spot.y > top ? spot.y : top,
+    );
+    final latest = selector(points.last);
     final interval = (points.length / 4).ceil().clamp(1, 999999);
     return Card(
       child: Padding(
@@ -175,7 +313,8 @@ class _ChartCard extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              '单位：$unit',
+              '共 ${points.length} 次训练 · 最近 ${_number(latest)} $unit'
+              ' · 最高 ${_number(peak)} $unit',
               style: const TextStyle(color: AppColors.steel, fontSize: 12),
             ),
             const SizedBox(height: 16),
@@ -184,12 +323,12 @@ class _ChartCard extends StatelessWidget {
               child: LineChart(
                 LineChartData(
                   minX: 0,
-                  maxX: (points.length - 1).clamp(0, 999999).toDouble(),
+                  maxX: (points.length - 1).toDouble(),
                   minY: 0,
-                  maxY: maxY == 0 ? 1 : maxY * 1.2,
+                  maxY: peak <= 0 ? 1 : peak * 1.2,
                   gridData: FlGridData(
                     drawVerticalLine: false,
-                    horizontalInterval: maxY == 0 ? 1 : maxY / 4,
+                    horizontalInterval: peak <= 0 ? 1 : peak / 4,
                   ),
                   borderData: FlBorderData(show: false),
                   titlesData: FlTitlesData(
@@ -262,4 +401,8 @@ class _ChartCard extends StatelessWidget {
       ),
     );
   }
+
+  String _number(double value) => value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toStringAsFixed(1);
 }

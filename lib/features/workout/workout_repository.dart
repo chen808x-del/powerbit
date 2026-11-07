@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/storage/local_database.dart';
 import '../plan/training_plan.dart';
@@ -33,9 +34,18 @@ class WorkoutRepository {
 
   final LocalDatabase database;
 
+  /// Finds the workout linked to [sessionId].
+  ///
+  /// The canonical id is `workout_<sessionId>`, but copied and blank workouts
+  /// use their own record ids, so the session link is also matched directly.
   WorkoutLog? findSync(String sessionId) {
     final record = database.getRecord('workout_$sessionId');
-    return record == null ? null : WorkoutLog.fromJson(record.payload);
+    if (record != null) return WorkoutLog.fromJson(record.payload);
+    for (final item in database.listByKind(recordKind)) {
+      final workout = WorkoutLog.fromJson(item.payload);
+      if (workout.sessionId == sessionId) return workout;
+    }
+    return null;
   }
 
   Future<WorkoutLog?> findBySession(String sessionId) async {
@@ -60,6 +70,30 @@ class WorkoutRepository {
     );
     save(workout);
     return workout;
+  }
+
+  /// Creates an extra workout that is not tied to any current plan session.
+  ///
+  /// Used by the journal when the user logs training on a day without a
+  /// planned session.
+  WorkoutLog createBlank({required DateTime date, TrainingPlan? plan}) {
+    final workout = WorkoutLog(
+      id: 'custom_workout_${const Uuid().v4()}',
+      planId: plan?.id ?? '',
+      sessionId: 'custom_session_${const Uuid().v4()}',
+      date: DateTime(date.year, date.month, date.day),
+      status: WorkoutStatus.inProgress,
+      startedAt: DateTime.now().toUtc(),
+      title: plan?.name ?? '力量举训练',
+      exercises: const [],
+    );
+    save(workout);
+    return workout;
+  }
+
+  /// Removes a workout record without touching the plan session behind it.
+  void delete(String workoutId) {
+    database.softDelete(workoutId);
   }
 
   void save(WorkoutLog workout) {

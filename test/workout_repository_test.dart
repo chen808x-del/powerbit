@@ -115,6 +115,78 @@ void main() {
     expect(restored.comment, '卧推节奏稳定');
   });
 
+  test('resumes a copied workout instead of creating a duplicate', () {
+    final database = LocalDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = WorkoutRepository(database);
+    final date = DateTime.now();
+    final session = PlanSession(
+      id: 'copied_session_1',
+      week: 1,
+      date: date,
+      isDeload: false,
+      exercises: const [
+        PlanExercise(
+          id: 'bench',
+          name: '卧推',
+          type: LiftType.bench,
+          sets: [PlannedSet(weightKg: 80, reps: 5, rpe: 8)],
+        ),
+      ],
+    );
+    final plan = TrainingPlan(
+      id: 'plan-copy',
+      name: '计划',
+      status: TrainingPlanStatus.active,
+      weeks: 4,
+      startDate: date,
+      scheduleMode: PlanScheduleMode.interval,
+      trainingDaysPerWeek: 1,
+      trainingWeekdays: const {},
+      deloadEvery: null,
+      sessions: [session],
+      cycleSummary: '',
+      createdAt: date.toUtc(),
+      updatedAt: date.toUtc(),
+    );
+    final copied = WorkoutLog(
+      id: 'copied_workout_1',
+      planId: plan.id,
+      sessionId: session.id,
+      date: date,
+      status: WorkoutStatus.inProgress,
+      startedAt: DateTime.now().toUtc(),
+      exercises: const [],
+      title: '复制训练',
+    );
+    repository.save(copied);
+
+    expect(repository.findSync(session.id)?.id, 'copied_workout_1');
+
+    final resumed = repository.startOrResume(plan: plan, session: session);
+    expect(resumed.id, 'copied_workout_1');
+    expect(repository.list(), hasLength(1));
+  });
+
+  test('creates blank workouts and soft deletes only the record', () async {
+    final database = LocalDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = WorkoutRepository(database);
+    final date = DateTime(2026, 11, 7);
+
+    final blank = repository.createBlank(date: date);
+    expect(blank.id, startsWith('custom_workout_'));
+    expect(blank.sessionId, startsWith('custom_session_'));
+    expect(blank.status, WorkoutStatus.inProgress);
+    expect(blank.exercises, isEmpty);
+    expect(blank.date, DateTime(2026, 11, 7));
+    expect(repository.list(), hasLength(1));
+
+    repository.delete(blank.id);
+    expect(repository.list(), isEmpty);
+    expect(await repository.findById(blank.id), isNull);
+  });
+
   test('training timer can start, pause and resume without losing time', () {
     final startedAt = DateTime.utc(2026, 11, 7, 8);
     final workout = WorkoutLog(

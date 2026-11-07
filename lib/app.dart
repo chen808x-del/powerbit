@@ -100,6 +100,12 @@ GoRouter _buildRouter() {
             WorkoutPage(sessionId: state.pathParameters['sessionId']!),
       ),
       GoRoute(
+        path: '/workout-log/:workoutId',
+        name: 'workout-log',
+        builder: (context, state) =>
+            WorkoutPage(workoutId: state.pathParameters['workoutId']!),
+      ),
+      GoRoute(
         path: '/profile/ai',
         name: 'ai-settings',
         builder: (context, state) => const AiSettingsPage(),

@@ -19,26 +19,35 @@ EdgeInsets appPagePadding(
 class AppPageHeader extends StatelessWidget {
   const AppPageHeader({
     super.key,
-    required this.title,
+    this.title,
     this.subtitle,
     this.trailing,
     this.accent = AppColors.plateBlue,
-  });
+    this.compact = false,
+  }) : assert(
+         title != null || subtitle != null,
+         'AppPageHeader needs a title or a subtitle',
+       );
 
-  final String title;
+  final String? title;
   final String? subtitle;
   final Widget? trailing;
   final Color accent;
 
+  /// Shrinks the rail and title for pages that must fit a single screen.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final headline = title;
+    final railHeight = compact ? 32.0 : (headline == null ? 40.0 : 56.0);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: 5,
-          height: 56,
+          height: railHeight,
           decoration: BoxDecoration(
             color: accent,
             borderRadius: BorderRadius.circular(2),
@@ -50,12 +59,15 @@ class AppPageHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                title,
-                style: theme.textTheme.headlineLarge?.copyWith(fontSize: 34),
-              ),
+              if (headline != null)
+                Text(
+                  headline,
+                  style: theme.textTheme.headlineLarge?.copyWith(
+                    fontSize: compact ? 24 : 34,
+                  ),
+                ),
               if (subtitle != null) ...[
-                const SizedBox(height: 5),
+                if (headline != null) const SizedBox(height: 5),
                 Text(
                   subtitle!,
                   style: theme.textTheme.bodyMedium?.copyWith(

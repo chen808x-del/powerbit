@@ -78,7 +78,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     return Scaffold(
       body: SafeArea(child: widget.child),
       bottomNavigationBar: ColoredBox(
-        color: AppColors.carbon,
+        color: Theme.of(context).scaffoldBackgroundColor,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -130,7 +130,7 @@ class _NavigationLoadRail extends StatelessWidget {
                   ),
                   color: index == selectedIndex
                       ? AppColors.plateBlue
-                      : AppColors.darkSurfaceMuted,
+                      : Theme.of(context).colorScheme.outlineVariant,
                 ),
               ),
           ],

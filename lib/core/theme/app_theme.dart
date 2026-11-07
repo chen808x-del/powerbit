@@ -256,21 +256,21 @@ abstract final class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         height: 76,
         elevation: 0,
-        backgroundColor: AppColors.carbon,
+        backgroundColor: background,
         surfaceTintColor: Colors.transparent,
         indicatorColor: AppColors.plateBlue,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           return IconThemeData(
             color: states.contains(WidgetState.selected)
                 ? Colors.white
-                : const Color(0xFFA9B1AF),
+                : secondaryText,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           return TextStyle(
             color: states.contains(WidgetState.selected)
                 ? Colors.white
-                : const Color(0xFFA9B1AF),
+                : secondaryText,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w800
                 : FontWeight.w600,

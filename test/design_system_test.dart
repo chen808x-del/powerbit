@@ -23,6 +23,15 @@ void main() {
     );
   });
 
+  test('bottom navigation shares the page background color', () {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      expect(
+        theme.navigationBarTheme.backgroundColor,
+        theme.scaffoldBackgroundColor,
+      );
+    }
+  });
+
   test('bundled design fonts are present', () async {
     final noto = await rootBundle.load('assets/fonts/NotoSansSC-Variable.ttf');
     final barlow = await rootBundle.load(

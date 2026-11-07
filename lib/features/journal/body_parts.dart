@@ -42,7 +42,7 @@ double workoutVolume(WorkoutLog workout) {
   var volume = 0.0;
   for (final exercise in workout.exercises) {
     for (final set in exercise.sets) {
-      if (set.status != SetStatus.completed) continue;
+      if (!set.isPerformed) continue;
       final weight = set.actualWeightKg ?? set.planned.weightKg;
       final reps = set.actualReps ?? set.planned.reps;
       if (weight > 0 && reps > 0) {
@@ -56,7 +56,7 @@ double workoutVolume(WorkoutLog workout) {
 double exerciseVolume(PerformedExercise exercise) {
   var volume = 0.0;
   for (final set in exercise.sets) {
-    if (set.status != SetStatus.completed) continue;
+    if (!set.isPerformed) continue;
     final weight = set.actualWeightKg ?? set.planned.weightKg;
     final reps = set.actualReps ?? set.planned.reps;
     if (weight > 0 && reps > 0) {

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
@@ -24,31 +23,27 @@ class JournalPage extends StatelessWidget {
           length: 2,
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-                child: const AppPageHeader(
-                  title: '训练日志',
-                  subtitle: '历史容量与训练表现',
-                  accent: AppColors.plateGreen,
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: TabBar(
+                  tabs: [
+                    Tab(text: '历史'),
+                    Tab(text: '统计'),
+                  ],
+                  indicatorSize: TabBarIndicatorSize.label,
+                  indicatorWeight: 4,
+                  indicatorColor: AppColors.plateBlue,
+                  labelStyle: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                  ),
+                  unselectedLabelStyle: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              const TabBar(
-                tabs: [
-                  Tab(text: '历史'),
-                  Tab(text: '统计'),
-                ],
-                indicatorSize: TabBarIndicatorSize.label,
-                indicatorWeight: 4,
-                indicatorColor: AppColors.plateBlue,
-                labelStyle: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                ),
-                unselectedLabelStyle: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              const Divider(height: 1),
               const Expanded(
                 child: TabBarView(
                   children: [HistoryView(), TrainingStatsView()],
@@ -292,9 +287,7 @@ class _MonthCalendar extends StatelessWidget {
             final isToday = DateUtils.isSameDay(date, DateTime.now());
             return InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: workout == null && session == null
-                  ? null
-                  : () => onDayTap(date, dayWorkouts),
+              onTap: () => onDayTap(date, dayWorkouts),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
                 child: Column(

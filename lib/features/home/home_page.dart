@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_guard.dart';
+import '../journal/journal_detail_page.dart';
 import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
 import '../workout/workout_log.dart';
@@ -19,28 +20,30 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activePlan = ref.watch(activePlanProvider);
+    final logs = ref.watch(workoutLogsProvider);
 
     return ListView(
-      padding: appPagePadding(context),
+      padding: appPagePadding(context, top: 16, bottom: 18),
       children: [
-        AppPageHeader(
-          title: 'powerbit',
-          subtitle: DateFormat('M月d日 EEEE').format(DateTime.now()),
-        ),
-        const SizedBox(height: 24),
+        AppPageHeader(title: _todayLabel(DateTime.now()), compact: true),
+        const SizedBox(height: 14),
         activePlan.when(
-          loading: () => const _TodayCard(plan: null, loading: true),
+          loading: () => const SizedBox(
+            height: 220,
+            child: Card(child: Center(child: CircularProgressIndicator())),
+          ),
           error: (error, stackTrace) => Card(
             child: Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               child: Text('读取当前计划失败：$error'),
             ),
           ),
-          data: (plan) => _TodayCard(plan: plan),
+          data: (plan) =>
+              _TodaySection(plan: plan, workouts: logs.value ?? const []),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 16),
         Text('快捷入口', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         SleeveSurface(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
           child: Column(
@@ -62,141 +65,176 @@ class HomePage extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 18),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: Theme.of(context).colorScheme.outlineVariant,
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const PlateDot(color: AppColors.plateGreen, size: 9),
+            const SizedBox(width: 8),
+            Text(
+              '本地已保存 · 未连接电脑',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.steel),
             ),
-          ),
-          child: Row(
-            children: [
-              const PlateDot(color: AppColors.plateGreen, size: 14),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '本地数据',
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '未连接电脑 · 本地修改会先安全保存',
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppColors.steel),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _TodayCard extends ConsumerWidget {
-  const _TodayCard({required this.plan, this.loading = false});
+class _TodaySection extends StatelessWidget {
+  const _TodaySection({required this.plan, required this.workouts});
 
   final TrainingPlan? plan;
-  final bool loading;
+  final List<WorkoutLog> workouts;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = _todayEntries(plan, workouts);
+    if (entries.isEmpty) {
+      return _RestDayCard(plan: plan);
+    }
+    if (entries.length == 1) {
+      return _SingleTodayCard(entry: entries.single);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('今日训练', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(width: 8),
+            Text(
+              '${entries.length} 场',
+              style: const TextStyle(
+                color: AppColors.steel,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        for (final entry in entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _TodayEntryRow(
+              entry: entry,
+              onTap: () => _openEntry(context, entry),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+Future<void> _openEntry(BuildContext context, _TodayEntry entry) async {
+  final workout = entry.workout;
+  if (workout != null && workout.status == WorkoutStatus.completed) {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) =>
+            JournalDetailPage(date: workout.date, workoutId: workout.id),
+      ),
+    );
+    return;
+  }
+  final session = entry.session;
+  if (session != null) {
+    context.push('/workout/${session.id}');
+    return;
+  }
+  if (workout != null) {
+    context.push('/workout-log/${workout.id}');
+  }
+}
+
+class _TodayEntry {
+  const _TodayEntry({this.session, this.workout});
+
+  final PlanSession? session;
+  final WorkoutLog? workout;
+
+  bool get completed => workout?.status == WorkoutStatus.completed;
+
+  bool get inProgress => workout?.status == WorkoutStatus.inProgress;
+
+  String get title {
+    final session = this.session;
+    if (session != null && session.exercises.isNotEmpty) {
+      return session.exercises.map((item) => item.name).join(' · ');
+    }
+    final workout = this.workout;
+    if (workout != null && workout.title.trim().isNotEmpty) {
+      return workout.title;
+    }
+    return '力量举训练';
+  }
+
+  String get subtitle {
+    final session = this.session;
+    if (session != null) {
+      final sets = session.exercises.fold<int>(
+        0,
+        (sum, item) => sum + item.sets.length,
+      );
+      return '${session.exercises.length} 个动作 · $sets 个正式组';
+    }
+    final workout = this.workout;
+    if (workout == null) return '';
+    final sets = workout.exercises.fold<int>(
+      0,
+      (sum, item) => sum + item.sets.length,
+    );
+    return '${workout.exercises.length} 个动作 · $sets 组';
+  }
+
+  String get actionLabel => completed
+      ? '查看'
+      : inProgress
+      ? '继续'
+      : '开始';
+}
+
+class _SingleTodayCard extends ConsumerWidget {
+  const _SingleTodayCard({required this.entry});
+
+  final _TodayEntry entry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (loading) {
-      return const SizedBox(
-        height: 260,
-        child: Card(child: Center(child: CircularProgressIndicator())),
-      );
-    }
-    if (plan == null) {
+    final workout = entry.workout;
+    if (workout != null && workout.status == WorkoutStatus.completed) {
       return _CardFrame(
-        accent: AppColors.plateBlue,
-        eyebrow: '今天',
-        title: '还没有训练计划',
-        description: '先完成目标和身体背景问答，再由 AI 生成周期化计划。',
-        button: '制定计划',
-        onPressed: () async {
-          if (await ensureAiConfigured(context, ref) && context.mounted) {
-            context.push('/plan/setup');
-          }
-        },
+        accent: AppColors.plateGreen,
+        eyebrow: '今日已完成',
+        title: '训练完成',
+        description:
+            '感受：${workout.feeling?.label ?? '未记录'}'
+            '${workout.comment?.isNotEmpty == true ? ' · ${workout.comment}' : ''}',
+        button: '查看训练记录',
+        onPressed: () => _openEntry(context, entry),
+        progress: _planProgress(ref.watch(activePlanProvider).value),
       );
     }
-
-    final today = _dateOnly(DateTime.now());
-    final todaySession = plan!.sessionOn(today);
-    if (todaySession == null) {
-      final next = plan!.sessions
-          .where(
-            (session) => !session.isSkipped && !session.date.isBefore(today),
-          )
-          .firstOrNull;
-      return _CardFrame(
-        accent: AppColors.loadingYellow,
-        eyebrow: '休息日',
-        title: next == null ? '当前计划的训练已结束' : '今天没有训练安排',
-        description: next == null
-            ? '可以查看完整计划并准备下一周期。'
-            : '下一次训练：${DateFormat('M月d日').format(next.date)} · ${next.exercises.map((item) => item.name).join('、')}',
-        button: '查看计划',
-        onPressed: () => context.go('/plan'),
-        progress: _planProgress(plan!),
+    if (workout != null && workout.status == WorkoutStatus.inProgress) {
+      return _TrainingInProgressCard(
+        workout: workout,
+        onResume: () => _openEntry(context, entry),
       );
     }
-
-    final workout = ref.watch(workoutBySessionProvider(todaySession.id));
-    return workout.when(
-      loading: () => const _TodayCard(plan: null, loading: true),
-      error: (error, stackTrace) => _CardFrame(
-        accent: AppColors.collarRed,
-        eyebrow: '训练',
-        title: '读取训练状态失败',
-        description: '$error',
-        button: '查看计划',
-        onPressed: () => context.go('/plan'),
-      ),
-      data: (value) {
-        if (value?.status == WorkoutStatus.completed) {
-          return _CardFrame(
-            accent: AppColors.plateGreen,
-            eyebrow: '今日已完成',
-            title: '训练完成',
-            description:
-                '感受：${value?.feeling?.label ?? '未记录'}${value?.comment?.isNotEmpty == true ? ' · ${value!.comment}' : ''}',
-            button: '查看训练计划',
-            onPressed: () => context.go('/plan'),
-            progress: _planProgress(plan!),
-          );
-        }
-        if (value?.status == WorkoutStatus.inProgress) {
-          return _TrainingInProgressCard(
-            workout: value!,
-            onResume: () => context.push('/workout/${todaySession.id}'),
-          );
-        }
-        return _CardFrame(
-          accent: AppColors.plateBlue,
-          eyebrow: '今天',
-          title: todaySession.exercises.map((item) => item.name).join(' · '),
-          description:
-              '${todaySession.exercises.length}个动作 · ${todaySession.exercises.fold<int>(0, (sum, item) => sum + item.sets.length)}个正式组',
-          button: '开始今天训练',
-          onPressed: () => context.push('/workout/${todaySession.id}'),
-        );
-      },
+    return _CardFrame(
+      accent: AppColors.plateBlue,
+      eyebrow: '今天',
+      title: entry.title,
+      description: entry.subtitle,
+      button: '开始今天训练',
+      onPressed: () => _openEntry(context, entry),
+      progress: _planProgress(ref.watch(activePlanProvider).value),
     );
   }
 
-  double _planProgress(TrainingPlan plan) {
-    if (plan.sessions.isEmpty) return 0;
+  double _planProgress(TrainingPlan? plan) {
+    if (plan == null || plan.sessions.isEmpty) return 0;
     final today = _dateOnly(DateTime.now());
     final reached = plan.sessions
         .where(
@@ -207,9 +245,126 @@ class _TodayCard extends ConsumerWidget {
         .length;
     return reached / plan.sessions.length;
   }
+}
 
-  DateTime _dateOnly(DateTime value) =>
-      DateTime(value.year, value.month, value.day);
+class _RestDayCard extends ConsumerWidget {
+  const _RestDayCard({required this.plan});
+
+  final TrainingPlan? plan;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (plan == null) {
+      return _CardFrame(
+        accent: AppColors.plateBlue,
+        eyebrow: '今天',
+        title: '还没有训练计划',
+        description: '先完成目标和身体背景问答，再由 AI 生成周期化计划。',
+        button: '制定计划',
+        onPressed: () => _startPlanSetup(context, ref),
+      );
+    }
+    final today = _dateOnly(DateTime.now());
+    final next = plan!.sessions
+        .where((session) => !session.isSkipped && !session.date.isBefore(today))
+        .firstOrNull;
+    return _CardFrame(
+      accent: AppColors.loadingYellow,
+      eyebrow: '休息日',
+      title: next == null ? '当前计划的训练已结束' : '今天没有训练安排',
+      description: next == null
+          ? '可以查看完整计划并准备下一周期。'
+          : '下一次训练：${DateFormat('M月d日').format(next.date)} · '
+                '${next.exercises.map((item) => item.name).join('、')}',
+      button: '查看计划',
+      onPressed: () => context.go('/plan'),
+      progress: _restProgress(plan!, today),
+    );
+  }
+
+  Future<void> _startPlanSetup(BuildContext context, WidgetRef ref) async {
+    if (await ensureAiConfigured(context, ref) && context.mounted) {
+      context.push('/plan/setup');
+    }
+  }
+
+  double _restProgress(TrainingPlan plan, DateTime today) {
+    if (plan.sessions.isEmpty) return 0;
+    final reached = plan.sessions
+        .where(
+          (session) =>
+              session.date.isBefore(today) ||
+              session.date.isAtSameMomentAs(today),
+        )
+        .length;
+    return reached / plan.sessions.length;
+  }
+}
+
+class _TodayEntryRow extends StatelessWidget {
+  const _TodayEntryRow({required this.entry, required this.onTap});
+
+  final _TodayEntry entry;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = entry.completed
+        ? AppColors.plateGreen
+        : entry.inProgress
+        ? AppColors.loadingYellow
+        : AppColors.plateBlue;
+    return SleeveSurface(
+      accent: accent,
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  entry.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  entry.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.steel, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: accent == AppColors.loadingYellow
+                  ? AppColors.carbon
+                  : Colors.white,
+              minimumSize: const Size(72, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            onPressed: onTap,
+            child: Text(entry.actionLabel),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _TrainingInProgressCard extends StatefulWidget {
@@ -257,7 +412,7 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.carbon,
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.darkSurfaceMuted),
       ),
       clipBehavior: Clip.antiAlias,
@@ -268,7 +423,7 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
             Container(width: 6, color: AppColors.plateBlue),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.all(22),
+                padding: const EdgeInsets.all(18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -293,31 +448,40 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Text(
                       _formatElapsed(elapsed),
-                      style: AppType.dataHero.copyWith(color: Colors.white),
+                      style: AppType.dataHero.copyWith(
+                        color: Colors.white,
+                        fontSize: 40,
+                      ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
                     Text(
                       widget.workout.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white70),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     LoadTrack(
                       value: progress,
                       color: AppColors.plateGreen,
                       trackColor: AppColors.darkSurfaceMuted,
                       segments: 10,
                     ),
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppColors.carbon,
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: 150,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.carbon,
+                          minimumSize: const Size(120, 46),
+                        ),
+                        onPressed: widget.onResume,
+                        child: const Text('返回训练'),
                       ),
-                      onPressed: widget.onResume,
-                      child: const Text('返回训练'),
                     ),
                   ],
                 ),
@@ -362,7 +526,7 @@ class _CardFrame extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.carbon,
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.darkSurfaceMuted),
       ),
       clipBehavior: Clip.antiAlias,
@@ -373,7 +537,7 @@ class _CardFrame extends StatelessWidget {
             Container(width: 6, color: accent),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -390,27 +554,29 @@ class _CardFrame extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 12),
                     Text(
                       title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         color: Colors.white,
                         fontWeight: FontWeight.w900,
                         height: 1.15,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Text(
                       description,
-                      maxLines: 3,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: Colors.white70,
-                        height: 1.5,
+                        height: 1.45,
                       ),
                     ),
                     if (progress != null) ...[
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 12),
                       LoadTrack(
                         value: progress!,
                         color: accent,
@@ -418,11 +584,12 @@ class _CardFrame extends StatelessWidget {
                         segments: 10,
                       ),
                     ],
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 14),
                     FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: AppColors.carbon,
+                        minimumSize: const Size(120, 46),
                       ),
                       onPressed: onPressed,
                       child: Text(button),
@@ -437,3 +604,46 @@ class _CardFrame extends StatelessWidget {
     );
   }
 }
+
+List<_TodayEntry> _todayEntries(TrainingPlan? plan, List<WorkoutLog> workouts) {
+  final today = _dateOnly(DateTime.now());
+  final sessions = [
+    for (final session in plan?.sessions ?? const <PlanSession>[])
+      if (!session.isSkipped && _sameDay(session.date, today)) session,
+  ];
+  final sessionIds = {for (final session in sessions) session.id};
+  final entries = <_TodayEntry>[];
+  for (final session in sessions) {
+    WorkoutLog? match;
+    for (final workout in workouts) {
+      if (workout.sessionId != session.id) continue;
+      match ??= workout;
+      if (workout.status == WorkoutStatus.completed) {
+        match = workout;
+        break;
+      }
+    }
+    entries.add(_TodayEntry(session: session, workout: match));
+  }
+  final extras = [
+    for (final workout in workouts)
+      if (_sameDay(workout.date, today) &&
+          !sessionIds.contains(workout.sessionId))
+        workout,
+  ]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+  for (final workout in extras) {
+    entries.add(_TodayEntry(workout: workout));
+  }
+  return entries;
+}
+
+const _weekdayLabels = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+
+String _todayLabel(DateTime value) =>
+    '${value.month}月${value.day}日 ${_weekdayLabels[value.weekday - 1]}';
+
+DateTime _dateOnly(DateTime value) =>
+    DateTime(value.year, value.month, value.day);
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;

@@ -9,6 +9,7 @@ import '../plan/training_plan.dart';
 import '../workout/workout_copy_service.dart';
 import '../workout/workout_correction_page.dart';
 import '../workout/workout_log.dart';
+import '../workout/workout_page.dart';
 import '../workout/workout_repository.dart';
 import 'body_parts.dart';
 
@@ -41,8 +42,63 @@ class JournalDetailPage extends ConsumerWidget {
         session: session,
         onEdit: () => _edit(context, ref, plan, session, workout),
         onCopy: () => _copyToDate(context, ref, plan, session, workout),
+        onDelete: workout == null
+            ? null
+            : () => _deleteWorkout(context, ref, workout),
+        onAddTraining: () => _addTraining(context, ref),
       ),
     );
+  }
+
+  Future<void> _deleteWorkout(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutLog workout,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除本次训练？'),
+        content: const Text('这次训练记录将从日志中移除，当天计划保留。此操作不可撤销。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.collarRed),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    ref.read(workoutRepositoryProvider).delete(workout.id);
+    ref.invalidate(workoutLogsProvider);
+    ref.invalidate(workoutByIdProvider(workout.id));
+    ref.invalidate(workoutBySessionProvider(workout.sessionId));
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop(true);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('已删除本次训练')));
+  }
+
+  Future<void> _addTraining(BuildContext context, WidgetRef ref) async {
+    final plan = ref.read(activePlanProvider).value;
+    final workout = ref
+        .read(workoutRepositoryProvider)
+        .createBlank(date: date, plan: plan);
+    ref.invalidate(workoutLogsProvider);
+    if (!context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => WorkoutPage(workoutId: workout.id),
+      ),
+    );
+    ref.invalidate(workoutLogsProvider);
+    if (context.mounted) Navigator.of(context).pop(true);
   }
 
   Future<void> _edit(
@@ -334,6 +390,8 @@ class _JournalDetailView extends StatelessWidget {
     required this.session,
     required this.onEdit,
     required this.onCopy,
+    required this.onDelete,
+    required this.onAddTraining,
   });
 
   final DateTime date;
@@ -341,49 +399,72 @@ class _JournalDetailView extends StatelessWidget {
   final PlanSession? session;
   final VoidCallback onEdit;
   final VoidCallback onCopy;
+  final VoidCallback? onDelete;
+  final VoidCallback onAddTraining;
 
   @override
   Widget build(BuildContext context) {
     final value = workout;
+    final hasDayContent = value != null || session != null;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         leading: const BackButton(),
         title: Text(DateFormat('yyyy年M月d日').format(date)),
         actions: [
-          PopupMenuButton<_JournalAction>(
-            tooltip: '训练日操作',
-            onSelected: (action) {
-              switch (action) {
-                case _JournalAction.edit:
-                  onEdit();
-                case _JournalAction.copy:
-                  onCopy();
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: _JournalAction.edit,
-                child: ListTile(
-                  leading: Icon(Icons.edit_outlined),
-                  title: Text('编辑'),
-                  contentPadding: EdgeInsets.zero,
+          if (hasDayContent)
+            PopupMenuButton<_JournalAction>(
+              tooltip: '训练日操作',
+              onSelected: (action) {
+                switch (action) {
+                  case _JournalAction.edit:
+                    onEdit();
+                  case _JournalAction.copy:
+                    onCopy();
+                  case _JournalAction.delete:
+                    onDelete?.call();
+                }
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: _JournalAction.edit,
+                  child: ListTile(
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('编辑'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: _JournalAction.copy,
-                child: ListTile(
-                  leading: Icon(Icons.copy_outlined),
-                  title: Text('复制到某日'),
-                  contentPadding: EdgeInsets.zero,
+                const PopupMenuItem(
+                  value: _JournalAction.copy,
+                  child: ListTile(
+                    leading: Icon(Icons.copy_outlined),
+                    title: Text('复制到某日'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
                 ),
-              ),
-            ],
-          ),
+                if (value != null)
+                  const PopupMenuItem(
+                    value: _JournalAction.delete,
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.delete_outline,
+                        color: AppColors.collarRed,
+                      ),
+                      title: Text(
+                        '删除本次训练',
+                        style: TextStyle(color: AppColors.collarRed),
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+              ],
+            ),
         ],
       ),
       body: value == null
-          ? _PlanOnly(session: session)
+          ? (session == null
+                ? _EmptyDay(onAddTraining: onAddTraining)
+                : _PlanOnly(session: session))
           : ListView(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 110),
               children: [
@@ -420,7 +501,48 @@ class _JournalDetailView extends StatelessWidget {
   }
 }
 
-enum _JournalAction { edit, copy }
+enum _JournalAction { edit, copy, delete }
+
+class _EmptyDay extends StatelessWidget {
+  const _EmptyDay({required this.onAddTraining});
+
+  final VoidCallback onAddTraining;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: AppColors.plateBlue.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.fitness_center,
+                size: 34,
+                color: AppColors.plateBlue,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              '当日没有进行训练',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 22),
+            FilledButton(onPressed: onAddTraining, child: const Text('添加训练')),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _SummaryHeader extends StatelessWidget {
   const _SummaryHeader({required this.workout});

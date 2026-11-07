@@ -2,6 +2,52 @@
 
 ## Session: 2026-11-07
 
+### Home one-screen layout, journal actions and statistics repair
+
+- **Status:** implementation complete, release verification pending
+- Reported issues:
+  - The home page could not show all content without scrolling.
+  - Statistics showed almost no data.
+  - Only the first of several same-day trainings could be opened from home.
+  - kg, reps and RPE were still not aligned in the workout page.
+  - The journal day menu had no delete action.
+  - Tapping a date without a record did nothing useful.
+- Completed:
+  - Home now uses a compact Chinese date header, a single line of sync status, and keeps the quick-entry card; the product title and the large data card are gone.
+  - Home lists every session of the day with `开始` / `继续` / `查看` actions, including copied and extra workouts.
+  - Workout lookup now also matches the stored session id, so copied training is resumed instead of duplicated.
+  - The plan page keeps only its status subtitle; the journal page header is removed and its tabs moved to the top.
+  - The bottom navigation background now equals the page background on both themes.
+  - The journal day menu gained `删除本次训练`, which soft deletes only the workout record and keeps the plan day.
+  - Every calendar date opens the day page; empty days show `当日没有进行训练` with `添加训练`, which creates a blank workout and opens the workout page.
+  - kg, reps and RPE now render through one metric cell with a shared strut and a fixed-height value slot; the RPE dropdown became a half-step picker that cannot shift the value.
+  - Statistics and journal volume now count completed sets plus pending sets with a recorded weight or reps; skipped and empty sets stay excluded.
+  - Single-point statistics render as value cards with a summary; empty states explain the counting rule and offer `全部记录`.
+  - The workout header now shows `完成` instead of `返回`; it asks `完成训练？` first, then runs the feeling and supplement review before marking the training completed.
+  - Release version advanced to 1.2.5+19.
+
+## Verification (1.2.5)
+
+| Check | Result |
+|------|--------|
+| Dart formatting | Passed, 0 changes required |
+| `flutter analyze` | Passed, no issues |
+| Full Flutter test suite | Passed, 108 tests |
+| Home single-screen fit | Passed; `maxScrollExtent == 0` at 360×792 and 390×844 |
+| Same-day multi-training entries | Passed; second session starts from home |
+| Journal delete and blank-day training | Passed; record removed, plan day kept, blank workout created |
+| Statistics counting rule | Passed; recorded pending sets count, skipped/empty sets do not |
+| Metric alignment | Passed; label and value baselines identical, rendered screenshots reviewed |
+| Android release build | Passed |
+| APK metadata | Version 1.2.5, versionCode 19, label powerbit |
+| APK signature | Passed, APK Signature Scheme v2 |
+| Windows release build | Passed |
+| Windows installer | Passed |
+| Installed Windows runtime | Reports 1.2.5+19 and remained responsive |
+| Existing local database after upgrade | Retained, unchanged |
+| Release artifacts | `dist/powerbit-1.2.5.apk` and `dist/powerbit-Setup-1.2.5.exe` |
+| SHA-256 | APK `B2814B8C…6D61303E`, installer `51AE5AC4…50065866` |
+
 ### Android picker and review-screen fixes
 
 - **Status:** complete

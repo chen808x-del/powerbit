@@ -33,6 +33,16 @@ class PerformedSet {
   final bool wasAdded;
   final String note;
 
+  /// Whether this set counts as performed training work.
+  ///
+  /// A set counts when it was explicitly completed, or when the user typed an
+  /// actual weight/reps value and left the completion tick untouched. Skipped
+  /// and untouched sets never count.
+  bool get isPerformed =>
+      status == SetStatus.completed ||
+      (status == SetStatus.pending &&
+          (actualWeightKg != null || actualReps != null));
+
   PerformedSet copyWith({
     PlannedSet? planned,
     double? actualWeightKg,

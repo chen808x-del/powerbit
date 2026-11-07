@@ -10,9 +10,11 @@ import 'package:powerlifting_tracker/core/storage/local_database.dart';
 import 'package:powerlifting_tracker/core/storage/secret_store.dart';
 import 'package:powerlifting_tracker/core/theme/app_theme.dart';
 import 'package:powerlifting_tracker/features/ai/ai_settings.dart';
+import 'package:powerlifting_tracker/features/home/home_page.dart';
 import 'package:powerlifting_tracker/features/plan/plan_models.dart';
 import 'package:powerlifting_tracker/features/plan/training_plan.dart';
 import 'package:powerlifting_tracker/features/profile/user_profile.dart';
+import 'package:powerlifting_tracker/features/workout/workout_log.dart';
 
 void main() {
   late LocalDatabase database;
@@ -51,9 +53,181 @@ void main() {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('powerbit'), findsOneWidget);
+    final now = DateTime.now();
+    expect(find.text(_expectedDateLabel(now)), findsOneWidget);
+    expect(find.text('powerbit'), findsNothing);
     expect(find.text('还没有训练计划'), findsOneWidget);
     expect(find.text('制定计划'), findsOneWidget);
+  });
+
+  testWidgets('home fits a 360x792 phone without scrolling', (tester) async {
+    tester.view.physicalSize = const Size(360, 792);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+
+    expect(_homeScrollExtent(tester), 0);
+    expect(find.text('快捷入口'), findsOneWidget);
+  });
+
+  testWidgets('home lists every session of the day and can start the second', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 792);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final today = DateTime.now();
+    final now = DateTime.now().toUtc();
+    final plan = TrainingPlan(
+      id: 'double-plan',
+      name: '双练计划',
+      status: TrainingPlanStatus.active,
+      weeks: 4,
+      startDate: today,
+      scheduleMode: PlanScheduleMode.interval,
+      trainingDaysPerWeek: 2,
+      trainingWeekdays: const {},
+      deloadEvery: null,
+      cycleSummary: '',
+      createdAt: now,
+      updatedAt: now,
+      sessions: [
+        PlanSession(
+          id: 's-squat',
+          week: 1,
+          date: today,
+          isDeload: false,
+          exercises: const [
+            PlanExercise(
+              id: 'e-squat',
+              name: '深蹲',
+              type: LiftType.squat,
+              sets: [PlannedSet(weightKg: 100, reps: 5, rpe: 8)],
+            ),
+          ],
+        ),
+        PlanSession(
+          id: 's-bench',
+          week: 1,
+          date: today,
+          isDeload: false,
+          exercises: const [
+            PlanExercise(
+              id: 'e-bench',
+              name: '卧推',
+              type: LiftType.bench,
+              sets: [PlannedSet(weightKg: 80, reps: 5, rpe: 8)],
+            ),
+          ],
+        ),
+      ],
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+    database.putRecord(
+      id: 'workout_s-squat',
+      kind: 'workout_log',
+      payload: WorkoutLog(
+        id: 'workout_s-squat',
+        planId: plan.id,
+        sessionId: 's-squat',
+        date: today,
+        status: WorkoutStatus.completed,
+        startedAt: now,
+        completedAt: now,
+        exercises: const [],
+        title: '深蹲训练',
+      ).toJson(),
+    );
+
+    final captureKey = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: captureKey, child: testApp()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('今日训练'), findsOneWidget);
+    expect(find.text('2 场'), findsOneWidget);
+    expect(find.text('深蹲'), findsOneWidget);
+    expect(find.text('卧推'), findsOneWidget);
+    expect(find.text('查看'), findsOneWidget);
+    expect(find.text('开始'), findsOneWidget);
+    expect(_homeScrollExtent(tester), 0);
+    await _captureWidget(tester, captureKey, 'home-360x792.png');
+
+    await tester.tap(find.text('开始'));
+    await tester.pumpAndSettle();
+    expect(find.text('已完成 0 / 1 组'), findsOneWidget);
+    expect(find.text('卧推'), findsOneWidget);
+  });
+
+  testWidgets('home fits one page when today has a planned session', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 792);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final today = DateTime.now();
+    final now = DateTime.now().toUtc();
+    final plan = TrainingPlan(
+      id: 'single-plan',
+      name: '单场计划',
+      status: TrainingPlanStatus.active,
+      weeks: 4,
+      startDate: today,
+      scheduleMode: PlanScheduleMode.interval,
+      trainingDaysPerWeek: 1,
+      trainingWeekdays: const {},
+      deloadEvery: null,
+      cycleSummary: '',
+      createdAt: now,
+      updatedAt: now,
+      sessions: [
+        PlanSession(
+          id: 'single-session',
+          week: 1,
+          date: today,
+          isDeload: false,
+          exercises: const [
+            PlanExercise(
+              id: 'single-squat',
+              name: '深蹲',
+              type: LiftType.squat,
+              sets: [
+                PlannedSet(weightKg: 100, reps: 5, rpe: 8),
+                PlannedSet(weightKg: 105, reps: 5, rpe: 8.5),
+              ],
+            ),
+            PlanExercise(
+              id: 'single-bench',
+              name: '停顿卧推',
+              type: LiftType.bench,
+              sets: [PlannedSet(weightKg: 80, reps: 4, rpe: 8)],
+            ),
+          ],
+        ),
+      ],
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('开始今天训练'), findsOneWidget);
+    expect(_homeScrollExtent(tester), 0);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('navigates through all four primary sections', (tester) async {
@@ -68,6 +242,7 @@ void main() {
 
     await tester.tap(find.text('日志').last);
     await tester.pumpAndSettle();
+    expect(find.text('训练日志'), findsNothing);
     expect(find.text('历史'), findsOneWidget);
     expect(find.text('统计'), findsOneWidget);
 
@@ -459,23 +634,11 @@ void main() {
     await tester.tap(find.text('深蹲'));
     await tester.pumpAndSettle();
     await _captureWidget(tester, captureKey, 'workout-metrics-390x844.png');
-
-    final rpeField = tester.widget<DropdownButton<double>>(
-      find
-          .byWidgetPredicate((widget) => widget is DropdownButton<double>)
-          .first,
-    );
-    expect(rpeField.value, 8);
-    expect(rpeField.items!.first.value, 5);
-    expect(rpeField.items!.last.value, 10);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('深蹲'));
     await tester.pumpAndSettle();
-    expect(
-      find.byWidgetPredicate((widget) => widget is DropdownButton<double>),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('weight-field-0')), findsNothing);
     await tester.tap(find.text('深蹲'));
     await tester.pumpAndSettle();
 
@@ -490,39 +653,58 @@ void main() {
     final weightRect = tester.getRect(weightField);
     final repsRect = tester.getRect(repsField);
     final rpeRect = tester.getRect(rpeFieldSurface);
-    expect(weightRect.height, 70);
-    expect(repsRect.height, 70);
-    expect(rpeRect.height, 70);
+    expect(weightRect.height, 62);
+    expect(repsRect.height, 62);
+    expect(rpeRect.height, 62);
     expect(weightRect.width, closeTo(repsRect.width, 0.1));
     expect(repsRect.width, closeTo(rpeRect.width, 0.1));
     expect(weightRect.top, repsRect.top);
     expect(repsRect.top, rpeRect.top);
-    expect(tester.widget<SizedBox>(weightField).child, isA<Container>());
-    expect(tester.widget<SizedBox>(repsField).child, isA<Container>());
-    expect(tester.widget<SizedBox>(rpeFieldSurface).child, isA<Container>());
 
     final metricLabels = [
       find.descendant(of: weightField, matching: find.text('kg')),
       find.descendant(of: repsField, matching: find.text('次')),
       find.descendant(of: rpeFieldSurface, matching: find.text('RPE')),
     ];
+    final labelTops = <double>[];
     for (var index = 0; index < metricLabels.length; index++) {
       final labelRect = tester.getRect(metricLabels[index]);
       final fieldRect = [weightRect, repsRect, rpeRect][index];
       expect(labelRect.center.dx, closeTo(fieldRect.center.dx, 0.1));
-      expect(labelRect.top, closeTo(weightRect.top + 6, 0.1));
+      labelTops.add(labelRect.top);
     }
-    final valueTops = [
+    expect(labelTops.toSet(), hasLength(1));
+
+    final valueSlots = [
       find.byKey(const ValueKey('weight-value-0')),
       find.byKey(const ValueKey('reps-value-0')),
       find.byKey(const ValueKey('rpe-value-0')),
     ].map((finder) => tester.getRect(finder)).toList();
-    expect(valueTops.map((rect) => rect.top).toSet(), hasLength(1));
-    expect(valueTops.every((rect) => rect.height == 34), isTrue);
-    for (var index = 0; index < valueTops.length; index++) {
+    expect(valueSlots.map((rect) => rect.top).toSet(), hasLength(1));
+    expect(valueSlots.every((rect) => rect.height == 30), isTrue);
+    for (var index = 0; index < valueSlots.length; index++) {
       final fieldRect = [weightRect, repsRect, rpeRect][index];
-      expect(valueTops[index].center.dx, closeTo(fieldRect.center.dx, 0.1));
+      expect(valueSlots[index].center.dx, closeTo(fieldRect.center.dx, 0.1));
     }
+
+    final valueTexts = [
+      find.text('100'),
+      find.text('5'),
+      find.text('8'),
+    ].map((finder) => tester.getRect(finder)).toList();
+    expect(
+      valueTexts.map((rect) => rect.center.dy).toSet(),
+      hasLength(1),
+      reason: 'kg、次、RPE 数值必须共用同一条基线',
+    );
+
+    await tester.tap(rpeFieldSurface);
+    await tester.pumpAndSettle();
+    expect(find.text('选择 RPE'), findsOneWidget);
+    await tester.tap(find.text('8.5'));
+    await tester.pumpAndSettle();
+    expect(find.text('8.5'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const ValueKey('weight-input-0')));
     await tester.enterText(find.byKey(const ValueKey('weight-input-0')), '105');
@@ -597,6 +779,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('结束训练'));
     await tester.pumpAndSettle();
+    expect(find.text('完成训练？'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '完成训练'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('中等'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('否'));
@@ -605,6 +790,88 @@ void main() {
     final completed = database.getRecord('workout_today-session')!;
     expect(completed.payload['status'], 'completed');
     expect(completed.payload['feeling'], 'medium');
+  });
+
+  testWidgets('the complete button asks for confirmation before finishing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final today = DateTime.now();
+    final now = DateTime.now().toUtc();
+    final plan = TrainingPlan(
+      id: 'finish-plan',
+      name: '完成训练计划',
+      status: TrainingPlanStatus.active,
+      weeks: 4,
+      startDate: today,
+      scheduleMode: PlanScheduleMode.interval,
+      trainingDaysPerWeek: 1,
+      trainingWeekdays: const {},
+      deloadEvery: null,
+      cycleSummary: '',
+      createdAt: now,
+      updatedAt: now,
+      sessions: [
+        PlanSession(
+          id: 'finish-session',
+          week: 1,
+          date: today,
+          isDeload: false,
+          exercises: const [
+            PlanExercise(
+              id: 'finish-squat',
+              name: '深蹲',
+              type: LiftType.squat,
+              sets: [PlannedSet(weightKg: 100, reps: 5, rpe: 8)],
+            ),
+          ],
+        ),
+      ],
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开始今天训练'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('返回'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '完成'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    expect(find.text('完成训练？'), findsOneWidget);
+    expect(find.textContaining('还有 1 个组未完成'), findsOneWidget);
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(
+      database.getRecord('workout_finish-session')!.payload['status'],
+      'inProgress',
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '完成训练'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('中等'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('否'));
+    await tester.pumpAndSettle();
+
+    expect(
+      database.getRecord('workout_finish-session')!.payload['status'],
+      'completed',
+    );
+    expect(find.text('今日已完成'), findsOneWidget);
   });
 }
 
@@ -624,6 +891,22 @@ Future<void> _captureWidget(
         .writeAsBytes(data!.buffer.asUint8List());
   });
 }
+
+double _homeScrollExtent(WidgetTester tester) {
+  final scrollable = find.descendant(
+    of: find.byType(HomePage),
+    matching: find.byType(Scrollable),
+  );
+  return tester
+      .state<ScrollableState>(scrollable.first)
+      .position
+      .maxScrollExtent;
+}
+
+const _weekdayLabels = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+
+String _expectedDateLabel(DateTime value) =>
+    '${value.month}月${value.day}日 ${_weekdayLabels[value.weekday - 1]}';
 
 TrainingPlan _simplePlan({
   required String id,

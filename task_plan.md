@@ -1,13 +1,13 @@
-# Task Plan: Fix Android picker crash and redesign review screens
+# Task Plan: Fit the home screen on one page and fix workout, journal and stats defects
 
 ## Goal
-Make workout metrics visually aligned, keep plan-week expansion stable, support resumable AI work, and add journal editing and copy-to-date actions.
+Fit the home screen without scrolling, expose every training of the day, remove redundant page titles, align the workout metric columns, repair statistics, and add journal deletion and blank-day training entry points.
 
 ## Next Step
-Run final verification and deliver the 1.2.3 packages for user smoke testing.
+Deliver the verified 1.2.4 packages for user smoke testing.
 
 ## Current Phase
-Phase 22
+Phase 32
 
 ## Phases
 
@@ -173,6 +173,44 @@ Phase 22
 - [x] Build and verify Android and Windows release artifacts
 - **Status:** complete
 
+### Phase 28: Home Single-Screen And Multi-Session Entries
+- [x] Remove the product title and keep only the Chinese date and weekday
+- [x] Fit the whole home page on a 360×792 phone without scrolling
+- [x] List every training of the day, including copied and extra workouts
+- [x] Resolve workouts by session id so copied training is not duplicated
+- **Status:** complete
+
+### Phase 29: Page Header And Navigation Cleanup
+- [x] Remove the plan page title and keep the status subtitle
+- [x] Remove the journal page header and move the tabs to the top
+- [x] Make the bottom navigation use the page background color
+- **Status:** complete
+
+### Phase 30: Journal Delete And Blank-Day Training
+- [x] Add `删除本次训练` to the journal day menu with confirmation
+- [x] Open every calendar date, including days without records
+- [x] Add `添加训练` that creates a blank workout and opens the workout page
+- **Status:** complete
+
+### Phase 31: Metric Alignment And Statistics Repair
+- [x] Render kg, reps and RPE with one shared metric cell and shared strut
+- [x] Replace the RPE dropdown with a half-step picker inside the same cell
+- [x] Count recorded sets in statistics and journal volume
+- [x] Render single-point statistics as value cards with a counting note
+- **Status:** complete
+
+### Phase 32: Verification & Release
+- [x] Add regression tests for every confirmed behavior
+- [x] Run formatting, analysis and the complete test suite
+- [x] Build and verify Android and Windows release artifacts
+- **Status:** complete
+
+### Phase 33: Complete Training Entry
+- [x] Replace the workout header `返回` button with `完成`
+- [x] Ask `完成训练？` before ending and keep the existing review flow
+- [x] Cover cancel and confirm paths with widget tests
+- **Status:** complete
+
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
@@ -195,6 +233,11 @@ Phase 22
 | Group differences into collapsible week cards | Keeps a 10-week review scannable while preserving full set detail on demand. |
 | Keep AI revision running outside the review route | The user can leave the confirmation page without losing generation or blocking the app. |
 | Open saved custom templates into a dedicated detail page | Users can inspect the original source and AI interpretation without starting a new import. |
+| Keep one dark hero card only for a single today session | Multi-session days need compact rows so the page still fits one screen. |
+| Delete a workout without touching its plan session | Plan and performed records stay separate, so the day returns to its planned state. |
+| Create blank workouts for journal days without a plan | Users train off-plan; a blank record is the least surprising way to log it. |
+| Count recorded pending sets as performed | The user records weights but does not tick every set; statistics and volume must reflect real work. |
+| Show single-point statistics as value cards | A one-point line chart is unreadable and fl_chart collapses the axis range. |
 
 ## Errors Encountered
 | Error | Resolution |

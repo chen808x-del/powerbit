@@ -1,0 +1,251 @@
+# powerbit Handoff
+
+Last updated: 2026-11-07
+
+## 1. Project location
+
+- Project: `C:\Users\ASUS\Desktop\fitbit`
+- Product name: `powerbit`
+- Platform: Flutter, Android and Windows
+- Current version: `1.2.5+19`
+- Latest stable commit: the `1.2.5` release commit (see `git log -1`)
+
+Use the existing project directory when starting another agent. Do not create a
+new copy unless work must move to another computer.
+
+## 2. Read these files first
+
+1. `PRD.md` — product requirements and acceptance scope.
+2. `task_plan.md` — implementation phases and final status.
+3. `findings.md` — product, visual and technical decisions.
+4. `progress.md` — implementation and verification history.
+5. This file — current handoff state and operating constraints.
+
+The `PRD.md` remains the source of product scope. If a later confirmed decision
+conflicts with an older statement in another document, use the most recent
+decision recorded in this file or in `findings.md`.
+
+## 3. Current working-tree state
+
+At handoff time, the latest commit contains the 1.2.5 release.
+
+The working tree contains **unstaged deletions of legacy release files under
+`dist/`**. These deletions were not included in the latest commit. Do not
+restore, commit, or otherwise change them without explicit user approval.
+
+Run a fresh status check before making changes:
+
+```powershell
+git status --short
+git log -5 --oneline
+```
+
+Do not reset, clean, or discard the user's local work.
+
+## 4. Product summary
+
+`powerbit` is a local-first powerlifting planning and tracking app for a Chinese
+speaking lifter. The user can generate or import an AI-assisted training plan,
+execute planned sessions, record sets and RPE, review history and statistics,
+manage multiple plans, and synchronize between their own Windows computer and
+Android phone over the same Wi-Fi.
+
+The application has no account system. AI use is configured with the user's own
+API endpoint, model and API Key. Core training data remains local.
+
+## 5. Current architecture
+
+- UI/application: Flutter
+- State management: Riverpod
+- Routing: go_router
+- Local database: SQLite through `sqlite3`
+- HTTP: `http`
+- Images and document extraction: local processing, plus image-capable AI calls
+- Charts: `fl_chart`
+- Windows packaging: Inno Setup
+
+Important source areas:
+
+- `lib/features/plan/` — plan creation, confirmation, preview and editing
+- `lib/features/workout/` — workout execution, correction and copy semantics
+- `lib/features/journal/` — calendar history, statistics and review
+- `lib/features/ai/` — AI gateway, settings, clarification and background jobs
+- `lib/features/templates/` — custom-template import, parsing and detail views
+- `lib/features/sync/` — same-Wi-Fi synchronization
+- `lib/features/backup/` — export, recovery and restore
+- `lib/core/storage/` — SQLite and local path handling
+
+## 6. Recently completed behavior
+
+These behaviors are implemented and covered by tests:
+
+- kg, reps and RPE use three visually equal metric cells with centered labels
+  and values. Completed rows retain readable high-contrast values.
+- Plan preview, generated-plan confirmation and plan-revision diff week cards
+  all start collapsed. Scrolling does not automatically expand any week.
+- Plan-revision comparison hides exercises whose set count, weight, reps and RPE
+  are unchanged. Unchanged weeks remain visible and show `本周计划无改变` when
+  expanded.
+- New plan generation can continue after the user leaves the setup page while
+  the app remains open.
+- Custom-template analysis and summary generation have the same background
+  behavior and resume their result when the import page is reopened.
+- Final AI plan revisions run in the background. The pending plan is not
+  replaced until the user reviews and applies the diff.
+- Only one AI task may run at once. A second attempt displays exactly:
+  `现在ai有一份尚未完成的任务`
+- Completed or failed background AI work creates an app-wide notice with a
+  route back to the relevant screen.
+- Completed and unstarted journal days expose a three-dot menu with `编辑` and
+  `复制到某日`.
+- Completed workouts edit through `WorkoutCorrectionPage`. Unstarted planned
+  days edit through `PlanDayEditorPage`.
+- The old bottom `编辑训练记录` button has been removed.
+- Copying a workout preserves movements and weight/reps/RPE values but clears:
+  notes, workout feeling, workout comment, completion state and skipped state.
+  Every copied set starts pending.
+- If a target date already has a plan or workout, choices are:
+  `覆盖当天计划`, `新增一练`, and `取消`.
+- When multiple sessions exist on the target date, overwrite asks which session
+  to replace.
+- Multiple workouts on one calendar day can be selected individually from the
+  journal calendar.
+- The home page shows a compact Chinese date header instead of the product
+  title, lists every training of the day with `开始` / `继续` / `查看`, and fits
+  a 360×792 phone without scrolling.
+- Workouts are also resolved by their stored session id, so a copied training is
+  resumed instead of duplicated.
+- The plan page keeps only its status subtitle; the journal page has no header
+  and its tabs sit at the top.
+- The bottom navigation background equals the page background in both themes.
+- Journal day menus also expose `删除本次训练`, which soft deletes the workout
+  record and keeps the plan day.
+- Every calendar date opens the day page. Dates without records show
+  `当日没有进行训练` with `添加训练`, which creates a blank workout that is not
+  linked to a plan session.
+- Statistics and journal volume count completed sets plus pending sets that have
+  a recorded weight or reps; skipped and empty sets never count.
+- A lift with a single completed workout renders value cards instead of a
+  single-point chart, and the statistics tab states the counting rule.
+- kg, reps and RPE share one metric cell with a fixed value slot and a forced
+  strut; RPE uses a half-step picker sheet instead of an inline dropdown.
+- The workout header button is `完成`, not `返回`. It first asks `完成训练？`
+  (mentioning unfinished sets when any exist) and then runs the feeling and
+  supplement review. `最小化` in the bottom bar keeps the training in progress.
+
+## 7. Important user expectations
+
+- Confirm ambiguous behavior before implementing whenever the user asks for a
+  clarification phase.
+- Do not treat a geometry-only widget test as sufficient evidence for a visual
+  alignment issue. Inspect the rendered result.
+- Do not add automatic plan expansion. Expansion changes only after user action.
+- Do not automatically commit. Commit only when the user explicitly asks.
+- Preserve existing local data and existing user-created plans/logs.
+- Keep the existing visual direction: the Load Sheet system with chalk,
+  carbon, plate blue, collar red, loading yellow and plate green.
+- A normal implementation request includes proportional verification, but a
+  request to inspect or explain does not authorize broad unrelated edits.
+
+## 8. Verification status
+
+Latest checks:
+
+- Dart formatting: passed, no changes required
+- `flutter analyze`: passed, no issues
+- Full `flutter test`: passed, 108 tests
+- Home layout: no scrolling required at 360×792 and 390×844
+- Android release build: passed
+- APK metadata: version `1.2.5`, versionCode `19`, label `powerbit`
+- APK signature: passed with APK Signature Scheme v2
+- Windows release build: passed
+- Windows installer: passed
+- Installed Windows runtime: reports `1.2.5+19` and stayed responsive
+- Existing local database retained through the Windows upgrade
+
+Artifacts:
+
+- `dist/powerbit-1.2.5.apk`
+- `dist/powerbit-Setup-1.2.5.exe`
+
+SHA-256:
+
+```text
+B2814B8CED11C6C6A279B2A43141281EE4C83BF1E4EF765B57DCC6216D61303E  powerbit-1.2.5.apk
+51AE5AC4FF4C23E36F91FB6138A1852D6A4D770C1CCDF0D609B398FD50065866  powerbit-Setup-1.2.5.exe
+```
+
+## 9. Build and test commands
+
+Run from the project directory:
+
+```powershell
+flutter analyze
+flutter test
+flutter build apk --release
+flutter build windows --release
+```
+
+Build the Windows installer after the Windows release build:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "installer\windows.iss"
+```
+
+Copy the Android artifact to its release name:
+
+```powershell
+Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "dist\powerbit-1.2.5.apk" -Force
+```
+
+If the version changes, update:
+
+- `pubspec.yaml`
+- `lib/features/backup/backup_service.dart`
+- `installer/windows.iss`
+- `docs/UAT_REPORT.md`
+- `dist/UAT_REPORT.md`
+- `dist/SHA256SUMS.txt`
+
+## 10. Local data and secrets
+
+The real training database is outside the repository:
+
+```text
+C:\Users\ASUS\AppData\Local\PowerliftingTracker\powerlifting.db
+```
+
+Related local folders:
+
+- `C:\Users\ASUS\AppData\Local\PowerliftingTracker\attachments`
+- `C:\Users\ASUS\AppData\Local\PowerliftingTracker\recovery`
+
+The database contains the user's profile, plans, workout logs, reviews,
+template data, drafts, settings and synchronization metadata. It does not
+contain the user's API Key.
+
+The API Key is stored in the platform secret store and is not committed.
+
+Do not modify, replace or delete the real database or secret store while
+developing. Use in-memory databases or test fixtures in automated tests.
+
+For moving a user's data to another computer, use the app's backup/export and
+restore functionality rather than copying a live database.
+
+## 11. External checks still requiring the user's hardware
+
+- Install the latest APK on the user's OnePlus 13 running Android 15.
+- Tap `从图片导入` and confirm that the Android 15 photo-picker fix prevents the
+  previous immediate crash.
+- Confirm real Android rendering and one-handed workout usability on the
+  physical device.
+- Run a physical Android-to-Windows same-Wi-Fi synchronization test.
+- Exercise live AI calls with the user's own configured endpoint and API Key.
+
+These are environment checks, not permission to weaken automated acceptance
+criteria.
+
+## 12. Suggested first action for the new agent
+
+Read the required documents, inspect the current Git state, and then ask the user
+what task to continue. Do not start changing code from this handoff alone.
