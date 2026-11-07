@@ -7,8 +7,8 @@ Last updated: 2026-11-07
 - Project: `C:\Users\ASUS\Desktop\fitbit`
 - Product name: `powerbit`
 - Platform: Flutter, Android and Windows
-- Current version: `1.2.5+19`
-- Latest stable commit: the `1.2.5` release commit (see `git log -1`)
+- Current version: `1.2.6+20`
+- Latest stable commit: the `1.2.6` release commit on `main` (see `git log -1`)
 
 Use the existing project directory when starting another agent. Do not create a
 new copy unless work must move to another computer.
@@ -27,11 +27,15 @@ decision recorded in this file or in `findings.md`.
 
 ## 3. Current working-tree state
 
-At handoff time, the latest commit contains the 1.2.5 release.
+At handoff time, the latest commit contains the complete 1.2.6 release, including
+its artifacts under `dist/`.
 
 The working tree contains **unstaged deletions of legacy release files under
 `dist/`**. These deletions were not included in the latest commit. Do not
 restore, commit, or otherwise change them without explicit user approval.
+
+`dist/` also still holds the superseded `powerbit-1.2.5` artifacts; leave them in
+place unless the user asks to prune them.
 
 Run a fresh status check before making changes:
 
@@ -129,9 +133,14 @@ These behaviors are implemented and covered by tests:
   single-point chart, and the statistics tab states the counting rule.
 - kg, reps and RPE share one metric cell with a fixed value slot and a forced
   strut; RPE uses a half-step picker sheet instead of an inline dropdown.
-- The workout header button is `完成`, not `返回`. It first asks `完成训练？`
-  (mentioning unfinished sets when any exist) and then runs the feeling and
-  supplement review. `最小化` in the bottom bar keeps the training in progress.
+- The workout header button is `返回` for every entry point: it saves and pops.
+  Finishing moved to `设置 → 结束训练`, which asks `完成训练？` (mentioning
+  unfinished sets) before the feeling and supplement review. `最小化` saves and
+  returns home without rebuilding an empty route stack.
+- The selected bottom navigation label uses plate blue in both themes.
+- The plan page status line shares the `计划库` heading style and has no rail.
+- The journal calendar rows are 76 px tall with tighter internal spacing while
+  keeping dates and body-part chips readable.
 
 ## 7. Important user expectations
 
@@ -146,6 +155,10 @@ These behaviors are implemented and covered by tests:
   carbon, plate blue, collar red, loading yellow and plate green.
 - A normal implementation request includes proportional verification, but a
   request to inspect or explain does not authorize broad unrelated edits.
+- On this Windows host, do not rewrite project files with PowerShell
+  `Set-Content`/`Out-File`: they re-encode UTF-8 text and corrupt Chinese
+  characters. Use `[System.IO.File]::WriteAllText` with a `UTF8Encoding($false)`,
+  or the editor tools.
 
 ## 8. Verification status
 
@@ -153,26 +166,27 @@ Latest checks:
 
 - Dart formatting: passed, no changes required
 - `flutter analyze`: passed, no issues
-- Full `flutter test`: passed, 108 tests
+- Full `flutter test`: passed, 112 tests
 - Home layout: no scrolling required at 360×792 and 390×844
+- Rest-day workout exit: minimize returns home with no blank screen; `返回` lands on the journal day
 - Android release build: passed
-- APK metadata: version `1.2.5`, versionCode `19`, label `powerbit`
+- APK metadata: version `1.2.6`, versionCode `20`, label `powerbit`
 - APK signature: passed with APK Signature Scheme v2
 - Windows release build: passed
 - Windows installer: passed
-- Installed Windows runtime: reports `1.2.5+19` and stayed responsive
-- Existing local database retained through the Windows upgrade
+- Installed Windows runtime: uninstall entry reports `1.2.6`, window title `powerbit`, launched against the existing database
+- Existing local database retained through the Windows upgrade; main file hash unchanged and SQLite integrity check `ok`
 
 Artifacts:
 
-- `dist/powerbit-1.2.5.apk`
-- `dist/powerbit-Setup-1.2.5.exe`
+- `dist/powerbit-1.2.6.apk`
+- `dist/powerbit-Setup-1.2.6.exe`
 
 SHA-256:
 
 ```text
-B2814B8CED11C6C6A279B2A43141281EE4C83BF1E4EF765B57DCC6216D61303E  powerbit-1.2.5.apk
-51AE5AC4FF4C23E36F91FB6138A1852D6A4D770C1CCDF0D609B398FD50065866  powerbit-Setup-1.2.5.exe
+5A5CA508A1C928A33FD44AD813066F4F42DF013B13DE87BE72B4CCC7A44638CB  powerbit-1.2.6.apk
+26E3423D22AEACB43C5342C45BCA5B0D579B92873642EBAF42E1BF75617BC1F9  powerbit-Setup-1.2.6.exe
 ```
 
 ## 9. Build and test commands
@@ -195,7 +209,7 @@ Build the Windows installer after the Windows release build:
 Copy the Android artifact to its release name:
 
 ```powershell
-Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "dist\powerbit-1.2.5.apk" -Force
+Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "dist\powerbit-1.2.6.apk" -Force
 ```
 
 If the version changes, update:

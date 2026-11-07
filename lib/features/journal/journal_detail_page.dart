@@ -98,7 +98,11 @@ class JournalDetailPage extends ConsumerWidget {
       ),
     );
     ref.invalidate(workoutLogsProvider);
-    if (context.mounted) Navigator.of(context).pop(true);
+    if (!context.mounted) return;
+    // The workout page may have minimized straight to the home tab, which
+    // already removed this day page: popping again would empty the stack.
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    Navigator.of(context).pop(true);
   }
 
   Future<void> _edit(

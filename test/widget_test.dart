@@ -66,11 +66,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(testApp());
+    final captureKey = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: captureKey, child: testApp()));
     await tester.pumpAndSettle();
 
     expect(_homeScrollExtent(tester), 0);
     expect(find.text('快捷入口'), findsOneWidget);
+    await _captureWidget(tester, captureKey, 'home-360x792.png');
   });
 
   testWidgets('home lists every session of the day and can start the second', (
@@ -792,7 +794,7 @@ void main() {
     expect(completed.payload['feeling'], 'medium');
   });
 
-  testWidgets('the complete button asks for confirmation before finishing', (
+  testWidgets('the header back button saves and leaves the session open', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -843,10 +845,25 @@ void main() {
     await tester.tap(find.text('开始今天训练'));
     await tester.pumpAndSettle();
 
-    expect(find.text('返回'), findsNothing);
-    expect(find.widgetWithText(FilledButton, '完成'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '返回'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '完成'), findsNothing);
+    expect(find.text('最小化'), findsOneWidget);
+    expect(find.text('加动作'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.tap(find.widgetWithText(FilledButton, '返回'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('训练进行中'), findsOneWidget);
+    expect(
+      database.getRecord('workout_finish-session')!.payload['status'],
+      'inProgress',
+    );
+
+    await tester.tap(find.text('返回训练'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('结束训练'));
     await tester.pumpAndSettle();
     expect(find.text('完成训练？'), findsOneWidget);
     expect(find.textContaining('还有 1 个组未完成'), findsOneWidget);
@@ -858,7 +875,9 @@ void main() {
       'inProgress',
     );
 
-    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('结束训练'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '完成训练'));
     await tester.pumpAndSettle();
@@ -872,6 +891,108 @@ void main() {
       'completed',
     );
     expect(find.text('今日已完成'), findsOneWidget);
+  });
+
+  testWidgets('the plan tab leads with one status headline', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final plan = _simplePlan(
+      id: 'lead-plan',
+      name: '标题测试计划',
+      status: TrainingPlanStatus.active,
+    );
+    final paused = _simplePlan(
+      id: 'paused-plan',
+      name: '暂停计划',
+      status: TrainingPlanStatus.paused,
+    );
+    for (final item in [plan, paused]) {
+      database.putRecord(
+        id: item.id,
+        kind: 'training_plan',
+        payload: item.toJson(),
+      );
+    }
+
+    final captureKey = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: captureKey, child: testApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('计划'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final headline = tester.widget<Text>(find.text('正在执行的训练计划'));
+    final library = tester.widget<Text>(find.text('计划库'));
+    expect(headline.style?.fontWeight, FontWeight.w800);
+    expect(headline.style?.fontSize, library.style?.fontSize);
+    expect(headline.style?.fontWeight, library.style?.fontWeight);
+    expect(headline.style?.color, library.style?.color);
+    expect(tester.takeException(), isNull);
+    await _captureWidget(tester, captureKey, 'plan-390x844.png');
+  });
+
+  testWidgets(
+    'a blank workout on a rest day minimizes without a blank screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(testApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('日志'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('20'));
+      await tester.pumpAndSettle();
+      expect(find.text('当日没有进行训练'), findsOneWidget);
+
+      await tester.tap(find.text('添加训练'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('今天还没有动作'), findsOneWidget);
+
+      await tester.tap(find.text('最小化'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('快捷入口'), findsOneWidget);
+      expect(find.text('2026年11月'), findsNothing);
+      final records = database.listByKind('workout_log');
+      expect(records, hasLength(1));
+      expect(records.single.id, startsWith('custom_workout_'));
+    },
+  );
+
+  testWidgets('a blank workout on a rest day returns to the journal', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('日志'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('20'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加训练'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, '返回'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('2026年11月'), findsOneWidget);
+    expect(database.listByKind('workout_log'), hasLength(1));
   });
 }
 

@@ -29,12 +29,15 @@ class PlanPage extends ConsumerWidget {
     return ListView(
       padding: appPagePadding(context, top: 22, bottom: 28),
       children: [
-        AppPageHeader(
-          subtitle: pendingPlan != null
+        Text(
+          pendingPlan != null
               ? '有一份已生成计划等待确认'
               : active.value == null
               ? '当前没有执行中的计划'
               : '正在执行的训练计划',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
         ),
         const SizedBox(height: 20),
         if (revisionJob.status != PlanRevisionJobStatus.idle) ...[

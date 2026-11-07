@@ -1,13 +1,13 @@
 # Task Plan: Fit the home screen on one page and fix workout, journal and stats defects
 
 ## Goal
-Fit the home screen without scrolling, expose every training of the day, remove redundant page titles, align the workout metric columns, repair statistics, and add journal deletion and blank-day training entry points.
+Fit the home screen without scrolling, expose every training of the day, remove redundant page titles, align the workout metric columns, repair statistics, add journal deletion and blank-day training entry points, and keep workout exit and completion behaviour predictable.
 
 ## Next Step
-Deliver the verified 1.2.4 packages for user smoke testing.
+Wait for the user's smoke test of the verified 1.2.6 packages.
 
 ## Current Phase
-Phase 32
+Phase 34
 
 ## Phases
 
@@ -209,6 +209,17 @@ Phase 32
 - [x] Replace the workout header `返回` button with `完成`
 - [x] Ask `完成训练？` before ending and keep the existing review flow
 - [x] Cover cancel and confirm paths with widget tests
+- **Status:** complete
+
+### Phase 34: Workout Exit, Navigation Contrast And Calendar Density
+- [x] Turn the workout header button back into `返回`, saving and returning, and move finishing to `设置 → 结束训练`
+- [x] Fix the blank screen when minimizing a rest-day blank workout by popping to the first route instead of rebuilding an empty stack
+- [x] Raise the selected bottom navigation label contrast on both themes
+- [x] Drop the plan page rail and render its subtitle at the `计划库` heading style
+- [x] Compress the journal calendar row height while keeping labels legible
+- [x] Add widget and design-system regression tests, including rest-day minimize and return flows
+- [x] Run formatting, analysis and the complete test suite
+- [x] Build and verify Android, Windows and installer artifacts for 1.2.6
 - **Status:** complete
 
 ## Decisions Made

@@ -2,6 +2,52 @@
 
 ## Session: 2026-11-07
 
+### Workout exit, navigation contrast and calendar density (1.2.6)
+
+- **Status:** implementation complete, release verified
+- Reported issues:
+  - Starting a workout on a rest day and tapping `最小化` produced a black screen.
+  - The selected bottom navigation label was unreadable against the page background.
+  - The plan page kept a large title and a blue rail; its subtitle was smaller than `计划库`.
+  - The journal calendar rows were too tall.
+  - The workout header needed `返回` instead of `完成`, while finishing moved into the settings sheet.
+- Completed:
+  - `最小化` now pops the navigator stack to its first route before letting go_router return home, so a workout opened from the journal cannot rebuild an empty stack.
+  - `_addTraining` only pops the day page when it is still current, removing the double-pop after a minimize.
+  - The workout header button is `返回` for every entry point: it saves the workout and returns to the previous page, and all four bottom actions stay.
+  - Finishing lives in `设置 → 结束训练` and still asks `完成训练？` with the unfinished-set count before the feeling and supplement review.
+  - The selected bottom navigation label uses plate blue in both themes instead of white.
+  - The plan page renders its status line as a plain heading with the same size, weight and colour as `计划库`; the rail and large title are gone.
+  - The journal calendar row height dropped from 94 to 76 with tighter internal spacing, keeping dates and body-part chips legible.
+  - Release version advanced to 1.2.6+20.
+- Verification:
+  - `dart format lib test` reported 0 changes; `flutter analyze` reported no issues; `flutter test` passed 112 tests.
+  - Rendered screenshots for home, plan, journal and workout were regenerated and reviewed.
+  - APK and Windows builds passed; the installer installed silently, the uninstall entry reports 1.2.6, and the installed app launched against the existing database.
+
+## Verification (1.2.6)
+
+| Check | Result |
+|------|--------|
+| Dart formatting | Passed, 0 changes required |
+| `flutter analyze` | Passed, no issues |
+| Full Flutter test suite | Passed, 112 tests |
+| Rest-day minimize | Passed; no exception and the home quick entries stay visible |
+| Rest-day return | Passed; `返回` closes the workout page and shows the journal month |
+| Header return semantics | Passed; `返回` saves, keeps the workout in progress, and `设置 → 结束训练` still confirms |
+| Bottom navigation contrast | Passed; selected label blue on both themes, label differs from the background |
+| Plan page heading | Passed; status line matches `计划库` size, weight and colour, no rail |
+| Journal calendar density | Passed; row extent 76, calendar renders without overflow |
+| Android release build | Passed |
+| APK metadata | Version 1.2.6, versionCode 20, label powerbit |
+| APK signature | Passed, APK Signature Scheme v2 |
+| Windows release build | Passed |
+| Windows installer | Passed |
+| Installed Windows runtime | Uninstall entry reports 1.2.6 and the app launched with window title `powerbit` |
+| Existing local database after upgrade | Retained; main file hash unchanged and SQLite integrity check ok |
+| Release artifacts | `dist/powerbit-1.2.6.apk` and `dist/powerbit-Setup-1.2.6.exe` |
+| SHA-256 | APK `5A5CA508…4438CB`, installer `26E3423D…7BC1F9` |
+
 ### Home one-screen layout, journal actions and statistics repair
 
 - **Status:** implementation complete, release verification pending

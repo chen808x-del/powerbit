@@ -32,6 +32,25 @@ void main() {
     }
   });
 
+  test('selected bottom navigation label contrasts with the page', () {
+    final light = AppTheme.light;
+    final dark = AppTheme.dark;
+    final selected = {WidgetState.selected};
+
+    expect(
+      light.navigationBarTheme.labelTextStyle!.resolve(selected)!.color,
+      AppColors.plateBlue,
+    );
+    expect(
+      dark.navigationBarTheme.labelTextStyle!.resolve(selected)!.color,
+      isNot(Colors.white),
+    );
+    for (final theme in [light, dark]) {
+      final label = theme.navigationBarTheme.labelTextStyle!.resolve(selected)!;
+      expect(label.color, isNot(theme.navigationBarTheme.backgroundColor));
+    }
+  });
+
   test('bundled design fonts are present', () async {
     final noto = await rootBundle.load('assets/fonts/NotoSansSC-Variable.ttf');
     final barlow = await rootBundle.load(

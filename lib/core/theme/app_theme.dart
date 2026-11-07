@@ -267,13 +267,12 @@ abstract final class AppTheme {
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
           return TextStyle(
-            color: states.contains(WidgetState.selected)
-                ? Colors.white
+            color: selected
+                ? (isDark ? const Color(0xFF9DB9FF) : AppColors.plateBlue)
                 : secondaryText,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w800
-                : FontWeight.w600,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
             fontSize: 12,
           );
         }),

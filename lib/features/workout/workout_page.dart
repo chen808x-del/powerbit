@@ -135,7 +135,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
               onEditTitle: () => setState(() => _editingTitle = true),
               onFinishTitle: _finishTitleEditing,
               onTitleSubmitted: (_) => _finishTitleEditing(),
-              onFinish: _requestEnd,
+              onBack: _leaveWorkout,
             ),
           ),
           Expanded(child: _buildOverview()),
@@ -165,10 +165,29 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     if (mounted) setState(() => _editingTitle = false);
   }
 
+  /// Saves the training and returns to the previous screen.
+  ///
+  /// Used by the header back action, including blank trainings created from a
+  /// rest day in the journal.
+  void _leaveWorkout() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _save(_workout!);
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else if (mounted) {
+      GoRouter.maybeOf(context)?.go('/');
+    }
+  }
+
   void _minimize() {
     FocusManager.instance.primaryFocus?.unfocus();
     _save(_workout!);
-    context.go('/');
+    // The workout may sit above plain Navigator routes (journal day detail),
+    // where a direct go('/') would leave an empty navigation stack.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (!mounted) return;
+    GoRouter.maybeOf(context)?.go('/');
   }
 
   void _updateExercise(int exerciseIndex, PerformedExercise exercise) {
@@ -1161,7 +1180,7 @@ class _WorkoutHeader extends StatelessWidget {
     required this.onEditTitle,
     required this.onFinishTitle,
     required this.onTitleSubmitted,
-    required this.onFinish,
+    required this.onBack,
   });
 
   final String elapsed;
@@ -1172,7 +1191,7 @@ class _WorkoutHeader extends StatelessWidget {
   final VoidCallback onEditTitle;
   final VoidCallback onFinishTitle;
   final ValueChanged<String> onTitleSubmitted;
-  final VoidCallback onFinish;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -1211,8 +1230,8 @@ class _WorkoutHeader extends StatelessWidget {
                   minimumSize: const Size(84, 46),
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                 ),
-                onPressed: onFinish,
-                child: const Text('完成'),
+                onPressed: onBack,
+                child: const Text('返回'),
               ),
             ],
           ),

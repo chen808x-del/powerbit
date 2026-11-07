@@ -47,6 +47,12 @@ void main() {
     await tester.pumpAndSettle();
     await _capture(tester, captureKey, 'journal-390x844.png');
 
+    final grid = tester.widget<GridView>(find.byType(GridView));
+    final delegate =
+        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+    expect(delegate.mainAxisExtent, 76);
+    expect(tester.takeException(), isNull);
+
     await tester.tap(find.text('15'));
     await tester.pumpAndSettle();
 

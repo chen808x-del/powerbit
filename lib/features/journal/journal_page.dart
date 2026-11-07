@@ -269,7 +269,7 @@ class _MonthCalendar extends StatelessWidget {
           itemCount: leading + days,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 7,
-            mainAxisExtent: 94,
+            mainAxisExtent: 76,
           ),
           itemBuilder: (context, index) {
             if (index < leading) return const SizedBox.shrink();
@@ -289,7 +289,7 @@ class _MonthCalendar extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               onTap: () => onDayTap(date, dayWorkouts),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
                 child: Column(
                   children: [
                     Text(
@@ -300,7 +300,7 @@ class _MonthCalendar extends StatelessWidget {
                         color: isToday ? AppColors.ember : null,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     if (workout != null || session != null)
                       _DayStatus(
                         workout: workout,
@@ -362,7 +362,7 @@ class _DayStatus extends StatelessWidget {
             Container(
               key: ValueKey('calendar-volume-$dayKey'),
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 2),
+              padding: const EdgeInsets.symmetric(vertical: 1),
               decoration: BoxDecoration(
                 color: inProgress
                     ? AppColors.loadingYellow
@@ -402,12 +402,12 @@ class _DayStatus extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-          if (completed || inProgress) const SizedBox(height: 2),
+          if (completed || inProgress) const SizedBox(height: 1),
           for (final part in parts.take(2))
             Container(
               key: ValueKey('calendar-part-$dayKey-$part'),
               width: double.infinity,
-              margin: const EdgeInsets.only(top: 2),
+              margin: const EdgeInsets.only(top: 1),
               padding: const EdgeInsets.symmetric(vertical: 1),
               decoration: BoxDecoration(
                 color: completed || inProgress

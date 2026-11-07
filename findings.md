@@ -223,3 +223,18 @@ Navigation: a loaded bottom rail with one highlighted plate
 - Deleting a training removes only the workout record; the plan day stays and can be started again.
 - A date without records opens an empty state whose `添加训练` creates a blank workout that is not linked to a plan session.
 - The home page shows the dark hero card only when the day has exactly one training; multi-training days use compact rows so the page still fits one screen.
+
+## 2026-11-07 Workout exit, navigation contrast and calendar density
+
+### Verified root cause of the blank screen
+
+- `_minimize()` called `context.go('/')` directly. The workout page opened from `JournalDetailPage._addTraining` was pushed with `Navigator.push`, not through go_router, so `go('/')` rebuilt the shell with an empty stack and the screen went black. The fix pops the navigator stack to its first route first and only then lets go_router bring the shell to `/`.
+- The same double-navigation hazard existed in `_addTraining`: after the pushed workout page was removed, its continuation popped the day page again. The continuation now checks `context.mounted` and `ModalRoute.isCurrent` before popping.
+
+### Confirmed decisions
+
+- The workout header button is `返回` again for every entry point: it saves the workout and returns to the previous page (home when there is none). Finishing lives in `设置 → 结束训练` and still asks `完成训练？` with the count of unfinished sets before the feeling/supplement review.
+- All four bottom actions (`最小化`, `加动作`, `写心得`, `设置`) stay; the user explicitly rejected removing them.
+- The selected bottom navigation label uses plate blue in both themes instead of white so it stays readable on the light page background.
+- The plan page keeps a single status line rendered as a plain heading with the same size, weight and colour as `计划库`; the rail and the large title are gone.
+- The journal calendar row extent dropped from 94 to 76 with tighter internal spacing; the date, volume badge and part chips keep their font sizes so they stay legible and do not overlap.

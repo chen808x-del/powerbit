@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-07
-- Version: 1.2.5
-- Build: 19
+- Version: 1.2.6
+- Build: 20
 
 ## Automated verification
 
@@ -10,18 +10,18 @@
 | --- | --- |
 | Dart formatting | Passed; all Dart sources formatted |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 108 tests |
+| `flutter test` | Passed, 112 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
 | Windows installer | Passed; silent per-user install and installed-app launch |
 | Windows first-run database creation | Passed; local SQLite database created |
-| Windows 1.2.5 upgrade | Passed; installed runtime reports 1.2.5+19 and the existing database remains present |
+| Windows 1.2.6 upgrade | Passed; the uninstall entry reports 1.2.6 and the installed app launches against the existing database |
 | Windows automatic recovery point | Passed |
 | Bundled SQLite native libraries | Passed; Android ARMv7/ARM64/x86_64 and Windows DLL present |
 | Bundled design fonts | Passed; Noto Sans SC and Barlow Condensed assets present |
 | APK signature verification | Passed with APK Signature Scheme v2; personal sideload certificate is the Android debug signer |
-| APK package metadata | Passed; version 1.2.5, versionCode 19, package ID retained and `powerbit` app label present |
+| APK package metadata | Passed; version 1.2.6, versionCode 20, package ID retained and `powerbit` app label present |
 | Launcher icon assets | Passed; legacy, round and adaptive Android icons generated from the supplied artwork |
 | Windows icon resources | Passed; multi-size ICO used by the executable and installer |
 | Template/document extraction | Passed for TXT, CSV, DOCX, XLSX and PDF fixtures |
@@ -31,7 +31,12 @@
 | Journal delete and blank day | Passed; deletion keeps the plan day, empty days create blank workouts |
 | Statistics counting rule | Passed; recorded pending sets count, skipped and empty sets do not |
 | Metric alignment | Passed; kg, reps and RPE share label and value baselines in pending and completed rows |
-| Workout complete entry | Passed; the header `完成` asks `完成训练？` and keeps the review flow |
+| Workout header return action | Passed; `返回` saves the workout and leaves it open, and all four bottom actions remain |
+| Workout completion entry | Passed; `设置 → 结束训练` asks `完成训练？` and keeps the review flow |
+| Rest-day minimize navigation | Passed; minimizing a blank rest-day workout returns home without a blank screen, and `返回` lands on the journal day |
+| Bottom navigation contrast | Passed; the selected label uses plate blue in both themes and differs from the page background |
+| Plan page heading | Passed; the status line drops the rail and matches the `计划库` font size, weight and colour |
+| Journal calendar density | Passed; row height is 76 px, dates and body-part chips stay legible without overlap |
 
 ## Automated coverage highlights
 
@@ -109,7 +114,7 @@ The following checks require resources not present in the current environment:
    - APK build, signature and metadata checks pass.
    - No physical Android device is connected.
    - The local Android emulator remains offline because the Windows host lacks a usable hypervisor driver. Installing that driver requires administrator approval.
-   - The Android 15 OnePlus image-picker crash fix requires a final smoke test with the new `1.2.5` APK on the user's phone.
+   - The Android 15 OnePlus image-picker crash fix requires a final smoke test with the new `1.2.6` APK on the user's phone.
 2. Live AI provider smoke test.
    - Request/response behavior is covered with a mock HTTP service.
    - No user API Key or service endpoint was supplied for a live call.
@@ -118,21 +123,21 @@ The following checks require resources not present in the current environment:
    - A final pass on one physical Android phone and one Windows computer remains necessary to confirm the local firewall/router configuration.
 4. Pixel-level live-window visual review.
    - The Windows app installs, launches, remains running and opens the existing local database.
-   - Automated widget tests cover a 390 px phone viewport and primary screens.
+   - Automated widget tests cover a 390 px phone viewport and primary screens, and rendered screenshots are reviewed for home, plan, journal and workout.
    - Computer Use visual inspection was blocked by the Windows automation approval timeout; it was not bypassed.
 
 These items do not change the implemented acceptance criteria. They are environment-level execution checks.
 
 ## Release artifacts
 
-- `dist/powerbit-1.2.5.apk`
-- `dist/powerbit-Setup-1.2.5.exe`
+- `dist/powerbit-1.2.6.apk`
+- `dist/powerbit-Setup-1.2.6.exe`
 
 SHA-256:
 
 ```text
-B2814B8CED11C6C6A279B2A43141281EE4C83BF1E4EF765B57DCC6216D61303E  powerbit-1.2.5.apk
-51AE5AC4FF4C23E36F91FB6138A1852D6A4D770C1CCDF0D609B398FD50065866  powerbit-Setup-1.2.5.exe
+5A5CA508A1C928A33FD44AD813066F4F42DF013B13DE87BE72B4CCC7A44638CB  powerbit-1.2.6.apk
+26E3423D22AEACB43C5342C45BCA5B0D579B92873642EBAF42E1BF75617BC1F9  powerbit-Setup-1.2.6.exe
 ```
 
 ## Build commands
