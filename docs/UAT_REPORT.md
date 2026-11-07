@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-07
-- Version: 1.0.9
-- Build: 10
+- Version: 1.0.10
+- Build: 11
 
 ## Automated verification
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Dart formatting | Passed, no changes |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 59 tests |
+| `flutter test` | Passed, 60 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
@@ -56,6 +56,7 @@
 - History calendar displays completed training volume and trained body parts.
 - Skipped and unfinished sets are excluded from workout and exercise volume.
 - Training detail shows total volume, duration, completed/skipped set states and plan comparison.
+- Unstarted plan days show each planned set in its own readable row with weight, reps, RPE and action notes.
 - Cycle review unlock policy.
 - Real local HTTP pairing, synchronization and conflict detection.
 - Conflict resolution logic.
@@ -81,8 +82,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.9.apk`
-- `dist/PowerliftingTracker-Setup-1.0.9.exe`
+- `dist/powerlifting-assistant-1.0.10.apk`
+- `dist/PowerliftingTracker-Setup-1.0.10.exe`
 
 ## Build commands
 

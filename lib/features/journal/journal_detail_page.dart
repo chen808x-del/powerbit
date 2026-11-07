@@ -375,33 +375,125 @@ class _PlanOnly extends StatelessWidget {
       return const Center(child: Text('这一天没有计划或训练记录。'));
     }
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
       children: [
         const Text(
           '当日计划',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.6,
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         for (final exercise in session!.exercises)
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: ListTile(
-              leading: _PartIcon(type: exercise.type),
-              title: Text(
-                exercise.name,
-                style: const TextStyle(fontWeight: FontWeight.w800),
+          _PlannedExerciseCard(exercise: exercise),
+      ],
+    );
+  }
+}
+
+class _PlannedExerciseCard extends StatelessWidget {
+  const _PlannedExerciseCard({required this.exercise});
+
+  final PlanExercise exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                _PartIcon(type: exercise.type),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        exercise.name,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      const Text(
+                        '0 容量',
+                        style: TextStyle(color: AppColors.steel),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            for (var index = 0; index < exercise.sets.length; index++)
+              _PlannedSetRow(
+                key: ValueKey('planned-set-${exercise.id}-$index'),
+                index: index,
+                set: exercise.sets[index],
               ),
-              subtitle: Text(
-                exercise.sets
-                    .map(
-                      (set) =>
-                          '${_number(set.weightKg)}kg×${set.reps}@${_number(set.rpe)}',
-                    )
-                    .join(' / '),
+            if (exercise.notes.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    exercise.notes,
+                    style: const TextStyle(color: AppColors.steel),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlannedSetRow extends StatelessWidget {
+  const _PlannedSetRow({super.key, required this.index, required this.set});
+
+  final int index;
+  final PlannedSet set;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.steel.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 24,
+            child: Text(
+              '${index + 1}',
+              style: const TextStyle(color: AppColors.steel),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              '${_number(set.weightKg)} kg × ${set.reps} 次 · '
+              'RPE ${_number(set.rpe)}',
+              style: const TextStyle(
+                color: AppColors.ink,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
-      ],
+          const Icon(Icons.remove, color: AppColors.steel, size: 19),
+        ],
+      ),
     );
   }
 }

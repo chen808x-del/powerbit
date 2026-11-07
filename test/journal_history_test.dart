@@ -6,6 +6,7 @@ import 'package:powerlifting_tracker/core/theme/app_theme.dart';
 import 'package:powerlifting_tracker/features/journal/body_parts.dart';
 import 'package:powerlifting_tracker/features/journal/journal_detail_page.dart';
 import 'package:powerlifting_tracker/features/journal/journal_page.dart';
+import 'package:powerlifting_tracker/features/plan/plan_models.dart';
 import 'package:powerlifting_tracker/features/plan/training_plan.dart';
 import 'package:powerlifting_tracker/features/workout/workout_log.dart';
 import 'package:powerlifting_tracker/features/workout/workout_repository.dart';
@@ -155,6 +156,93 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('unstarted plan day shows every set as a separate row', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = LocalDatabase.inMemory();
+    addTearDown(database.close);
+    final date = DateTime(2026, 11, 14);
+    final now = DateTime.now().toUtc();
+    final session = PlanSession(
+      id: 'planned-session',
+      week: 1,
+      date: date,
+      isDeload: false,
+      exercises: const [
+        PlanExercise(
+          id: 'planned-squat',
+          name: '深蹲',
+          type: LiftType.squat,
+          notes: '低杆，主项531波65/75/85%，最后一组保留1-2次余力',
+          sets: [
+            PlannedSet(weightKg: 82.5, reps: 3, rpe: 6),
+            PlannedSet(weightKg: 94.5, reps: 3, rpe: 7),
+            PlannedSet(weightKg: 106, reps: 3, rpe: 8),
+          ],
+        ),
+        PlanExercise(
+          id: 'planned-plank',
+          name: '平板支撑',
+          type: LiftType.accessory,
+          sets: [
+            PlannedSet(weightKg: 0, reps: 50, rpe: 7),
+            PlannedSet(weightKg: 0, reps: 50, rpe: 7),
+          ],
+        ),
+      ],
+    );
+    final plan = TrainingPlan(
+      id: 'planned-plan',
+      name: '测试计划',
+      status: TrainingPlanStatus.active,
+      weeks: 4,
+      startDate: date,
+      scheduleMode: PlanScheduleMode.weekdays,
+      trainingDaysPerWeek: 1,
+      trainingWeekdays: const {6},
+      deloadEvery: null,
+      cycleSummary: '',
+      createdAt: now,
+      updatedAt: now,
+      sessions: [session],
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(database)],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: JournalDetailPage(date: date),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('当日计划'), findsOneWidget);
+    expect(find.text('深蹲'), findsOneWidget);
+    expect(find.text('平板支撑'), findsOneWidget);
+    expect(find.text('0 容量'), findsNWidgets(2));
+    expect(find.text('82.5 kg × 3 次 · RPE 6'), findsOneWidget);
+    expect(find.text('94.5 kg × 3 次 · RPE 7'), findsOneWidget);
+    expect(find.text('106 kg × 3 次 · RPE 8'), findsOneWidget);
+    expect(find.text('0 kg × 50 次 · RPE 7'), findsNWidgets(2));
+    expect(find.text('低杆，主项531波65/75/85%，最后一组保留1-2次余力'), findsOneWidget);
+    expect(find.byKey(const ValueKey('planned-set-planned-squat-0')), findsOne);
+    expect(find.byKey(const ValueKey('planned-set-planned-squat-2')), findsOne);
+    expect(find.textContaining('82.5kg×3@6 /'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 WorkoutLog _workout({

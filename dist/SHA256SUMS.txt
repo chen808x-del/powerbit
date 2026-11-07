@@ -1,2 +1,2 @@
-7c7996bc96c289e9f13491549e9d68d4fa0714437d51e4c66020144fa8ef2314  powerlifting-assistant-1.0.9.apk
-dd8c5994b44e7ee285edc81774e89674b06819e225d89aa9734cc1326eb07a90  PowerliftingTracker-Setup-1.0.9.exe
+4927a3d25bf704d39c14dd04ef20c54bef3f5a1f5ff93d2d2c422eda76ff684e  powerlifting-assistant-1.0.10.apk
+a359170b2dfa50a8f1de1a77dafbc66a12edf251d8ae5cc4344db82e7ba2a3fb  PowerliftingTracker-Setup-1.0.10.exe
