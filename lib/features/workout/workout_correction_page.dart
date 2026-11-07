@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/load_system.dart';
 import 'workout_log.dart';
 import 'workout_repository.dart';
 
@@ -32,7 +33,7 @@ class _WorkoutCorrectionPageState extends ConsumerState<WorkoutCorrectionPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('纠正训练记录')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: appPagePadding(context),
         children: [
           for (
             var exerciseIndex = 0;

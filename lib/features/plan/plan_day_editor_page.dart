@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/design/load_system.dart';
 import 'plan_repository.dart';
 import 'training_plan.dart';
 
@@ -44,7 +45,7 @@ class _PlanDayEditorPageState extends ConsumerState<PlanDayEditorPage> {
     return Scaffold(
       appBar: AppBar(title: Text(_locked ? '训练内容' : '修改训练日')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: appPagePadding(context),
         children: [
           if (_locked)
             const Card(

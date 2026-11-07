@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_gateway.dart';
 import '../ai/plan_generation_service.dart';
@@ -340,24 +341,69 @@ class _PlanBody extends StatelessWidget {
     final today = dateOnly(DateTime.now());
     final weeks = plan.sessions.map((session) => session.week).toSet().toList()
       ..sort();
+    final reached = plan.sessions
+        .where(
+          (session) =>
+              session.date.isBefore(today) ||
+              session.date.isAtSameMomentAs(today),
+        )
+        .length;
+    final progress = plan.sessions.isEmpty
+        ? 0.0
+        : reached / plan.sessions.length;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: appPagePadding(context, top: 16),
       children: [
-        Text(
-          plan.name,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w900,
+        SleeveSurface(
+          color: AppColors.carbon,
+          accent: AppColors.plateBlue,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const PlateDot(color: AppColors.loadingYellow),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${plan.scheduleMode.label} · ${plan.trainingDaysPerWeek}练/周',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                plan.name,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${plan.weeks}周 · ${plan.sessions.length}次训练',
+                style: AppType.data.copyWith(color: Colors.white70),
+              ),
+              if (plan.cycleSummary.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  plan.cycleSummary,
+                  style: const TextStyle(color: Colors.white70, height: 1.5),
+                ),
+              ],
+              const SizedBox(height: 16),
+              LoadTrack(
+                value: progress,
+                color: AppColors.plateGreen,
+                trackColor: AppColors.darkSurfaceMuted,
+                segments: 12,
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          '${plan.weeks}周 · ${plan.scheduleMode.label} · ${plan.trainingDaysPerWeek}练/周',
-          style: const TextStyle(color: AppColors.steel),
-        ),
-        if (plan.cycleSummary.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(plan.cycleSummary, style: const TextStyle(height: 1.5)),
-        ],
         const SizedBox(height: 18),
         for (final week in weeks)
           _WeekSection(
@@ -370,28 +416,27 @@ class _PlanBody extends StatelessWidget {
             onMissed: onMissed,
           ),
         const SizedBox(height: 10),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '周期复盘',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  canReview ? '根据已完成训练生成总结和后续建议。' : '计划执行满一周且存在训练记录后解锁。',
-                  style: const TextStyle(color: AppColors.steel),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: canReview ? onReview : null,
-                  child: Text(review == null ? '生成复盘总结' : '查看复盘总结'),
-                ),
-              ],
-            ),
+        SleeveSurface(
+          accent: canReview ? AppColors.plateGreen : AppColors.loadingYellow,
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '周期复盘',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                canReview ? '根据已完成训练生成总结和后续建议。' : '计划执行满一周且存在训练记录后解锁。',
+                style: const TextStyle(color: AppColors.steel),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: canReview ? onReview : null,
+                child: Text(review == null ? '生成复盘总结' : '查看复盘总结'),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),

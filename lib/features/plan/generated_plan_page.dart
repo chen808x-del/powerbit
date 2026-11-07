@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_gateway.dart';
 import '../ai/plan_generation_service.dart';
@@ -250,23 +251,51 @@ class _PlanReview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: appPagePadding(context, top: 16),
       children: [
-        Text(
-          plan.name,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w900,
+        SleeveSurface(
+          color: AppColors.carbon,
+          accent: AppColors.loadingYellow,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  PlateDot(color: AppColors.loadingYellow),
+                  SizedBox(width: 8),
+                  Text(
+                    '等待确认',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                plan.name,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${plan.weeks}周 · 每周${plan.trainingDaysPerWeek}练 · ${plan.sessions.length}次训练',
+                style: AppType.data.copyWith(color: Colors.white70),
+              ),
+              if (plan.cycleSummary.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  plan.cycleSummary,
+                  style: const TextStyle(color: Colors.white70, height: 1.5),
+                ),
+              ],
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          '${plan.weeks}周 · 每周${plan.trainingDaysPerWeek}练 · ${plan.sessions.length}次训练',
-          style: const TextStyle(color: AppColors.steel),
-        ),
-        if (plan.cycleSummary.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(plan.cycleSummary),
-        ],
         const SizedBox(height: 20),
         for (final week in plan.sessions.map((item) => item.week).toSet())
           _WeekPlan(

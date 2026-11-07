@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_guard.dart';
 import 'plan_models.dart';
@@ -22,23 +23,15 @@ class PlanPage extends ConsumerWidget {
     final plans = ref.watch(trainingPlansProvider);
     final pendingPlan = candidate.value;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+      padding: appPagePadding(context, top: 22, bottom: 28),
       children: [
-        Text(
-          '计划',
-          style: theme.textTheme.headlineLarge?.copyWith(
-            fontWeight: FontWeight.w900,
-            letterSpacing: -1,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          pendingPlan != null
+        AppPageHeader(
+          title: '计划',
+          subtitle: pendingPlan != null
               ? '有一份已生成计划等待确认'
               : active.value == null
               ? '当前没有执行中的计划'
               : '正在执行的训练计划',
-          style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.steel),
         ),
         const SizedBox(height: 28),
         if (pendingPlan != null) ...[
@@ -182,9 +175,15 @@ class _SavedPlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SleeveSurface(
+        accent: switch (plan.status) {
+          TrainingPlanStatus.paused => AppColors.loadingYellow,
+          TrainingPlanStatus.completed => AppColors.plateGreen,
+          TrainingPlanStatus.replaced => AppColors.steel,
+          _ => AppColors.plateBlue,
+        },
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,47 +236,46 @@ class _CandidatePlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.fact_check_outlined,
-                  color: AppColors.ember,
-                  size: 30,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '计划已生成，等待确认',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+    return SleeveSurface(
+      accent: AppColors.loadingYellow,
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.fact_check_outlined,
+                color: AppColors.plateBlue,
+                size: 30,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '计划已生成，等待确认',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              plan.name,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
               ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            plan.name,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: 6),
-            Text(
-              '${plan.weeks}周 · ${plan.sessions.length}次训练'
-              '${plan.scheduleMode.label.isEmpty ? '' : ' · ${plan.scheduleMode.label}'}',
-              style: const TextStyle(color: AppColors.steel),
-            ),
-            const SizedBox(height: 18),
-            FilledButton(onPressed: onContinue, child: const Text('继续确认计划')),
-          ],
-        ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${plan.weeks}周 · ${plan.sessions.length}次训练'
+            '${plan.scheduleMode.label.isEmpty ? '' : ' · ${plan.scheduleMode.label}'}',
+            style: const TextStyle(color: AppColors.steel),
+          ),
+          const SizedBox(height: 18),
+          FilledButton(onPressed: onContinue, child: const Text('继续确认计划')),
+        ],
       ),
     );
   }
@@ -310,62 +308,59 @@ class _ActivePlanCard extends StatelessWidget {
         )
         .length;
     final progress = completedSessions / plan.sessions.length;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.ember.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: const Text(
-                    '执行中',
-                    style: TextStyle(
-                      color: AppColors.ember,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  '${plan.sessions.length}次训练',
-                  style: const TextStyle(color: AppColors.steel),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              plan.name,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w900,
+    return SleeveSurface(
+      color: AppColors.carbon,
+      accent: AppColors.plateBlue,
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const LoadPill(label: '执行中', color: AppColors.loadingYellow),
+              const Spacer(),
+              Text(
+                '${plan.sessions.length} 次训练',
+                style: AppType.data.copyWith(color: Colors.white70),
               ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            plan.name,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w900,
             ),
-            const SizedBox(height: 8),
-            Text(
-              '${plan.weeks}周 · ${plan.scheduleMode.label} · ${DateFormat('yyyy年M月d日').format(plan.startDate)}开始',
-              style: const TextStyle(color: AppColors.steel),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${plan.weeks}周 · ${plan.scheduleMode.label} · ${DateFormat('yyyy年M月d日').format(plan.startDate)}开始',
+            style: const TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 18),
+          LoadTrack(
+            value: progress.clamp(0, 1),
+            color: AppColors.plateBlue,
+            trackColor: AppColors.darkSurfaceMuted,
+            segments: 10,
+          ),
+          const SizedBox(height: 18),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.carbon,
             ),
-            const SizedBox(height: 16),
-            LinearProgressIndicator(
-              value: progress.clamp(0, 1),
-              minHeight: 7,
-              borderRadius: BorderRadius.circular(99),
-            ),
-            const SizedBox(height: 18),
-            FilledButton(onPressed: onView, child: const Text('查看完整计划')),
-            const SizedBox(height: 8),
-            TextButton(onPressed: onNewPlan, child: const Text('制定新计划')),
-          ],
-        ),
+            onPressed: onView,
+            child: const Text('查看完整计划'),
+          ),
+          const SizedBox(height: 6),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+            onPressed: onNewPlan,
+            child: const Text('制定新计划'),
+          ),
+        ],
       ),
     );
   }
@@ -379,32 +374,42 @@ class _NewPlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          children: [
-            const Icon(Icons.query_stats, size: 44, color: AppColors.ember),
-            const SizedBox(height: 16),
-            Text(
-              '创建你的周期计划',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
+    return SleeveSurface(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: AppColors.plateBlue.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
             ),
-            const SizedBox(height: 8),
-            Text(
-              '任务、背景、模板、AI 教练原则和计划格式将逐步配置。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.steel,
-                height: 1.5,
-              ),
+            child: const Icon(
+              Icons.query_stats,
+              size: 32,
+              color: AppColors.plateBlue,
             ),
-            const SizedBox(height: 20),
-            FilledButton(onPressed: onStart, child: const Text('制定计划')),
-          ],
-        ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '创建你的周期计划',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '任务、背景、模板、AI 教练原则和计划格式将逐步配置。',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: AppColors.steel,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(onPressed: onStart, child: const Text('制定计划')),
+        ],
       ),
     );
   }
@@ -424,47 +429,44 @@ class _DraftCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.edit_note, color: AppColors.ember, size: 30),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '计划草稿已保存',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+    return SleeveSurface(
+      accent: AppColors.loadingYellow,
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.edit_note, color: AppColors.plateBlue, size: 30),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '计划草稿已保存',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _SummaryRow(label: '周期', value: draft.cycles.join('、')),
-            _SummaryRow(label: '长度', value: '${draft.weeks}周'),
-            _SummaryRow(
-              label: '减载',
-              value: draft.deloadEvery == null
-                  ? '不减载'
-                  : '每${draft.deloadEvery}周',
-            ),
-            _SummaryRow(label: '模板', value: draft.templateName),
-            _SummaryRow(
-              label: '开始',
-              value:
-                  '${DateFormat('yyyy年M月d日').format(draft.startDate)} · ${draft.scheduleMode.label}',
-            ),
-            const SizedBox(height: 20),
-            FilledButton(onPressed: onContinue, child: const Text('继续配置')),
-            const SizedBox(height: 8),
-            TextButton(onPressed: onDiscard, child: const Text('丢弃草稿')),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _SummaryRow(label: '周期', value: draft.cycles.join('、')),
+          _SummaryRow(label: '长度', value: '${draft.weeks}周'),
+          _SummaryRow(
+            label: '减载',
+            value: draft.deloadEvery == null ? '不减载' : '每${draft.deloadEvery}周',
+          ),
+          _SummaryRow(label: '模板', value: draft.templateName),
+          _SummaryRow(
+            label: '开始',
+            value:
+                '${DateFormat('yyyy年M月d日').format(draft.startDate)} · ${draft.scheduleMode.label}',
+          ),
+          const SizedBox(height: 20),
+          FilledButton(onPressed: onContinue, child: const Text('继续配置')),
+          const SizedBox(height: 6),
+          TextButton(onPressed: onDiscard, child: const Text('丢弃草稿')),
+        ],
       ),
     );
   }

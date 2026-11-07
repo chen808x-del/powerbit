@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/storage/local_database.dart';
 import '../../core/theme/app_theme.dart';
 import 'lan_sync_service.dart';
@@ -58,32 +59,53 @@ class _SyncPageState extends ConsumerState<SyncPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('设备同步')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: appPagePadding(context),
         children: [
           StreamBuilder<SyncStatus>(
             initialData: _service.status,
             stream: _service.statusStream,
             builder: (context, snapshot) {
               final status = snapshot.data ?? _service.status;
-              return Card(
-                child: ListTile(
-                  leading: Icon(
-                    switch (status.state) {
+              final accent = switch (status.state) {
+                SyncConnectionState.synced => AppColors.plateGreen,
+                SyncConnectionState.syncing => AppColors.loadingYellow,
+                SyncConnectionState.error => AppColors.collarRed,
+                _ => AppColors.plateBlue,
+              };
+              return SleeveSurface(
+                accent: accent,
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Icon(switch (status.state) {
                       SyncConnectionState.synced => Icons.cloud_done_outlined,
                       SyncConnectionState.syncing => Icons.sync,
                       SyncConnectionState.error => Icons.error_outline,
                       _ => Icons.devices_outlined,
-                    },
-                    color: status.state == SyncConnectionState.error
-                        ? Colors.red
-                        : AppColors.ember,
-                  ),
-                  title: Text(status.message),
-                  subtitle: Text(
-                    status.lastSyncedAt == null
-                        ? '手机和电脑均需打开 App'
-                        : '最近同步：${DateFormat('M月d日 HH:mm').format(status.lastSyncedAt!.toLocal())}',
-                  ),
+                    }, color: accent),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            status.message,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            status.lastSyncedAt == null
+                                ? '手机和电脑均需打开 App'
+                                : '最近同步：${DateFormat('M月d日 HH:mm').format(status.lastSyncedAt!.toLocal())}',
+                            style: const TextStyle(
+                              color: AppColors.steel,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               );
             },
@@ -119,7 +141,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                     for (final address in _addresses)
                       SelectableText(
                         address,
-                        style: const TextStyle(fontFamily: 'Consolas'),
+                        style: const TextStyle(fontFamily: 'BarlowCondensed'),
                       ),
                   const SizedBox(height: 14),
                   FilledButton(
@@ -130,11 +152,10 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                     const SizedBox(height: 12),
                     Text(
                       _generatedCode!,
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w900,
+                      style: AppType.dataHero.copyWith(
+                        fontSize: 38,
                         letterSpacing: 8,
-                        color: AppColors.ember,
+                        color: AppColors.plateBlue,
                       ),
                     ),
                     const Text('5分钟内有效'),
@@ -189,7 +210,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                 child: ListTile(
                   leading: const Icon(
                     Icons.warning_amber,
-                    color: Colors.orange,
+                    color: AppColors.loadingYellow,
                   ),
                   title: Text(_kindLabel(conflict.kind)),
                   subtitle: const Text('手机和电脑都修改了同一内容'),
@@ -296,7 +317,10 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                 '另一设备版本：\n${const JsonEncoder.withIndent('  ').convert(conflict.remote.payload)}',
                 maxLines: 5,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontFamily: 'Consolas', fontSize: 11),
+                style: const TextStyle(
+                  fontFamily: 'BarlowCondensed',
+                  fontSize: 12,
+                ),
               ),
               const SizedBox(height: 12),
               Expanded(
@@ -304,7 +328,10 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                   controller: controller,
                   maxLines: null,
                   expands: true,
-                  style: const TextStyle(fontFamily: 'Consolas', fontSize: 12),
+                  style: const TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    fontSize: 13,
+                  ),
                   decoration: const InputDecoration(labelText: '合并后的内容 JSON'),
                 ),
               ),

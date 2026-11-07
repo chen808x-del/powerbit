@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/storage/file_picker_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../ai/ai_gateway.dart';
 import '../ai/plan_generation_service.dart';
 import 'custom_template.dart';
@@ -40,7 +42,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('导入自定义模板')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: appPagePadding(context),
         children: [
           TextField(
             controller: _name,
@@ -88,47 +90,46 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 16),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            Text(_error!, style: const TextStyle(color: AppColors.collarRed)),
           ],
           if (_summary != null) ...[
             const SizedBox(height: 22),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'AI 对模板的理解',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 10),
-                    SelectableText(_summary!),
-                    const SizedBox(height: 18),
-                    const Text(
-                      '该模板理解是否正确？',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _loading ? null : _reject,
-                            child: const Text('否，继续修改'),
-                          ),
+            SleeveSurface(
+              accent: AppColors.plateGreen,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'AI 对模板的理解',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  SelectableText(_summary!),
+                  const SizedBox(height: 18),
+                  const Text(
+                    '该模板理解是否正确？',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _loading ? null : _reject,
+                          child: const Text('否，继续修改'),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: _loading ? null : _confirmParse,
-                            child: const Text('是，保存模板'),
-                          ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _loading ? null : _confirmParse,
+                          child: const Text('是，保存模板'),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],

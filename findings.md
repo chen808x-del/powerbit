@@ -31,3 +31,78 @@
 - Reference 1: the unstarted plan day has a heading and simple exercise cards; each description is a wrapped slash-separated set list.
 - Reference 2: the exercise header is followed by light-gray full-width set rows. Every row begins with its set number, shows values in a clear sentence, and ends with a neutral dash.
 - The requested result prioritizes scanability during a workout while retaining the existing warm neutral background and orange action icons.
+
+## 2026-11-07 App-wide redesign brief
+
+### Target user
+- A Chinese-speaking intermediate or advanced raw powerlifter.
+- Trains the squat, bench and deadlift with RPE-based autoregulation.
+- Usually trains alone, logs sets on a phone, and reviews the cycle on a Windows computer.
+- Needs to know what to do now, record it with one hand, and compare actual work against the plan without decoding dense text.
+
+### Core tasks
+1. Check today's training decision and resume or start the session.
+2. Generate, preview, edit or switch a structured training plan.
+3. Log weight, reps and RPE quickly while moving between sets.
+4. Review completed volume, set details, estimated max and body-part history.
+5. Manage AI, profile, templates, backup and same-Wi-Fi synchronization when needed.
+
+### Content characteristics
+- Dense but highly structured numbers: weeks, sets, kilograms, reps, RPE and volume.
+- Status-heavy data: planned, active, completed, skipped, missed, rest and review.
+- Chinese labels mixed with established lifting notation such as SBD, RPE, 5/3/1 and peaking.
+- Values must remain legible at arm's length, in poor gym lighting, and in one-handed use.
+- Training data is the hero; AI and settings are supporting tools.
+
+### Visual concept: Load Sheet
+- Treat each training day like a meet loading sheet clipped to the platform, not a generic dashboard.
+- A thin "sleeve rail" runs through primary surfaces. Colored plate markers encode real state.
+- The visual system borrows from calibrated plates, barbell collars and written attempt cards.
+- Layout is left-aligned and information-dense, with one strong anchor per page and quieter rows around it.
+
+### Token system
+- `Chalk #E9EAE4`: cool mineral background, deliberately distinct from cream.
+- `Carbon #121719`: primary text and high-emphasis surfaces.
+- `Plate Blue #2C62FF`: active plan, primary action and selected navigation.
+- `Collar Red #D9483B`: intensity, destructive action and missed training.
+- `Loading Yellow #F2C94C`: current rest/warning/high-attention state.
+- `Plate Green #2F7D5B`: completed work.
+- Surface uses a chalk-white derivative rather than a seventh core hue.
+
+### Typography
+- Display/data: Barlow Condensed SemiBold/Bold with tabular numerals, giving a scoreboard and loading-sheet voice.
+- Chinese/body: Noto Sans SC variable, with strong weight contrast and generous line height.
+- Numbers and SBD abbreviations use Barlow Condensed; Chinese labels never depend on condensed Latin glyphs.
+- Main heading scale: 32/26/20/16/14; body 15 with 1.5 line height.
+
+### Layout concept
+```
+┌ chalk page ─────────────────────────┐
+│ PLATE RAIL  page title + live status │
+│ ▌           current training anchor  │
+│ ▌           dense data rows          │
+│ ▌           quieter secondary tools  │
+└──────────────────────────────────────┘
+
+Primary surfaces: rail + asymmetric header + open data field
+Rows: squared data tracks, not uniform floating cards
+Navigation: a loaded bottom rail with one highlighted plate
+```
+
+### Motion
+- One entry moment per primary page: the sleeve rail fills once, 320–420 ms.
+- Action-triggered motion only: completing a set fills its status track; opening a card reveals detail; active navigation snaps to a plate marker.
+- Reduced-motion mode replaces animation with immediate state changes.
+
+### Critique against generic defaults
+- Rejected the current warm cream, terracotta accent and uniform rounded-card kit because it reads as a generic AI fitness dashboard.
+- Rejected near-black plus acid green and broadsheet hairline styling as unrelated defaults.
+- Kept rounded surfaces only where they improve thumb interaction; data rows use squared tracks and rails so structure encodes state.
+- Avoided decorative barbell illustrations. The plate colors and loading rail do functional work on each screen.
+
+### Implemented design system
+- Bundled Noto Sans SC and three Barlow Condensed weights with OFL licenses.
+- Added `LoadTrack`, `LoadPill`, `PlateDot`, `SleeveSurface`, `LoadedRow` and `AppPageHeader`.
+- Added adaptive page padding capped at 760 px on desktop.
+- Primary pages now use colored sleeve rails, dark load-sheet anchors and plate-coded completion/rest/error states.
+- Plan setup uses the load track as its step indicator; the new navigation bar uses the same segmented language for the active section.

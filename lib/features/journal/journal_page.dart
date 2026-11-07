@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
@@ -16,37 +17,46 @@ class JournalPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 2),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '训练日志',
-                style: Theme.of(context).textTheme.headlineLarge
-                    ?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -1),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 920),
+        child: DefaultTabController(
+          length: 2,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+                child: const AppPageHeader(
+                  title: '训练日志',
+                  subtitle: '历史容量与训练表现',
+                  accent: AppColors.plateGreen,
+                ),
               ),
-            ),
-          ),
-          const TabBar(
-            tabs: [
-              Tab(text: '历史'),
-              Tab(text: '统计'),
+              const TabBar(
+                tabs: [
+                  Tab(text: '历史'),
+                  Tab(text: '统计'),
+                ],
+                indicatorSize: TabBarIndicatorSize.label,
+                indicatorWeight: 4,
+                indicatorColor: AppColors.plateBlue,
+                labelStyle: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w900,
+                ),
+                unselectedLabelStyle: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Expanded(
+                child: TabBarView(
+                  children: [HistoryView(), TrainingStatsView()],
+                ),
+              ),
             ],
-            indicatorSize: TabBarIndicatorSize.label,
-            labelStyle: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
-            unselectedLabelStyle: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-            ),
           ),
-          const Expanded(
-            child: TabBarView(children: [HistoryView(), TrainingStatsView()]),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -305,8 +315,8 @@ class _DayStatus extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 2),
               decoration: BoxDecoration(
                 color: inProgress
-                    ? AppColors.ember.withValues(alpha: 0.55)
-                    : AppColors.ember,
+                    ? AppColors.loadingYellow
+                    : AppColors.plateGreen,
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
@@ -314,7 +324,7 @@ class _DayStatus extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: AppColors.carbon,
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
                 ),
@@ -324,7 +334,7 @@ class _DayStatus extends StatelessWidget {
             const Text(
               '未完成',
               style: TextStyle(
-                color: Colors.redAccent,
+                color: AppColors.collarRed,
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
               ),
@@ -377,9 +387,9 @@ class _Legend extends StatelessWidget {
       spacing: 14,
       runSpacing: 8,
       children: [
-        _LegendItem(color: AppColors.ember, label: '已完成容量'),
-        _LegendItem(color: AppColors.ember, label: '进行中'),
-        _LegendItem(color: Colors.redAccent, label: '未完成'),
+        _LegendItem(color: AppColors.plateGreen, label: '已完成容量'),
+        _LegendItem(color: AppColors.loadingYellow, label: '进行中'),
+        _LegendItem(color: AppColors.collarRed, label: '未完成'),
         _LegendItem(color: AppColors.steel, label: '计划部位'),
       ],
     );

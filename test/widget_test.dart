@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:powerlifting_tracker/app.dart';
 import 'package:powerlifting_tracker/core/storage/local_database.dart';
 import 'package:powerlifting_tracker/core/storage/secret_store.dart';
+import 'package:powerlifting_tracker/core/theme/app_theme.dart';
 import 'package:powerlifting_tracker/features/ai/ai_settings.dart';
 import 'package:powerlifting_tracker/features/plan/plan_models.dart';
 import 'package:powerlifting_tracker/features/plan/training_plan.dart';
@@ -76,6 +77,26 @@ void main() {
     expect(find.text('快捷入口'), findsOneWidget);
   });
 
+  testWidgets('primary sections fit a 390 pixel phone viewport', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('navigation-load-rail')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    for (final destination in ['计划', '日志', '我的', '首页']) {
+      await tester.tap(find.text(destination).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('edits and saves a complete profile', (tester) async {
     database.putRecord(
       id: UserProfile.recordId,
@@ -92,7 +113,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('178 cm'));
+    await tester.tap(find.byKey(const ValueKey('profile-card')));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextFormField, '身高'), '180');
@@ -101,7 +122,15 @@ void main() {
     await tester.tap(find.text('我的').last);
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('180 cm'), findsOneWidget);
+    final profileCard = find.byKey(const ValueKey('profile-card'));
+    expect(
+      find.descendant(of: profileCard, matching: find.text('180')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: profileCard, matching: find.text('cm')),
+      findsOneWidget,
+    );
     final stored = UserProfile.fromJson(
       database.getRecord(UserProfile.recordId)!.payload,
     );
@@ -493,7 +522,7 @@ void main() {
       tester
           .widget<Material>(find.byKey(const ValueKey('rest-timer-surface')))
           .color,
-      Colors.white,
+      AppColors.surface,
     );
 
     await tester.tap(find.byIcon(Icons.pause));

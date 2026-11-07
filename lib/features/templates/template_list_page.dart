@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import 'custom_template.dart';
 import 'custom_template_repository.dart';
@@ -36,7 +37,7 @@ class TemplateListPage extends ConsumerWidget {
                       const Icon(
                         Icons.file_copy_outlined,
                         size: 52,
-                        color: AppColors.ember,
+                        color: AppColors.plateGreen,
                       ),
                       const SizedBox(height: 16),
                       const Text('还没有自定义模板'),
@@ -57,14 +58,18 @@ class TemplateListPage extends ConsumerWidget {
                 ),
               )
             : ListView.separated(
-                padding: const EdgeInsets.all(20),
+                padding: appPagePadding(context),
                 itemCount: items.length,
                 separatorBuilder: (context, index) =>
                     const SizedBox(height: 10),
                 itemBuilder: (context, index) {
                   final template = items[index];
-                  return Card(
+                  return SleeveSurface(
+                    accent: AppColors.plateGreen,
+                    padding: EdgeInsets.zero,
                     child: ListTile(
+                      contentPadding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                      leading: const PlateDot(color: AppColors.plateGreen),
                       title: Text(
                         template.name,
                         style: const TextStyle(fontWeight: FontWeight.w700),
@@ -77,7 +82,10 @@ class TemplateListPage extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline),
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          color: AppColors.collarRed,
+                        ),
                         onPressed: () async {
                           if (await _confirmDelete(context, template)) {
                             await ref

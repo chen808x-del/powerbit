@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_gateway.dart';
 import '../ai/plan_generation_service.dart';
@@ -109,12 +110,16 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
         children: [
           Column(
             children: [
-              LinearProgressIndicator(
-                value: (_step + 1) / _stepTitles.length,
-                minHeight: 4,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                child: LoadTrack(
+                  value: (_step + 1) / _stepTitles.length,
+                  segments: _stepTitles.length,
+                  height: 6,
+                ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
                 child: Row(
                   children: [
                     Text(
@@ -130,11 +135,21 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
                 ),
               ),
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  child: KeyedSubtree(
-                    key: ValueKey(_step),
-                    child: _buildStep(),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: AnimatedSwitcher(
+                      duration: AppMotion.respectingReducedMotion(
+                        context,
+                        AppMotion.standard,
+                      ),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: KeyedSubtree(
+                        key: ValueKey(_step),
+                        child: _buildStep(),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -803,7 +818,7 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
         if (_draft.templateExplanationConfirmed)
           const Card(
             child: ListTile(
-              leading: Icon(Icons.check_circle, color: Colors.green),
+              leading: Icon(Icons.check_circle, color: AppColors.plateGreen),
               title: Text('模板理解已确认'),
             ),
           )
@@ -872,7 +887,10 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
         ],
         if (_templateError != null) ...[
           const SizedBox(height: 10),
-          Text(_templateError!, style: const TextStyle(color: Colors.red)),
+          Text(
+            _templateError!,
+            style: const TextStyle(color: AppColors.collarRed),
+          ),
         ],
         const SizedBox(height: 10),
         OutlinedButton.icon(

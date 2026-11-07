@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/storage/file_picker_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_settings.dart';
@@ -43,20 +44,19 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('备份与恢复')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: appPagePadding(context),
         children: [
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Icon(Icons.lock_outline, color: AppColors.ember),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text('备份包含资料、计划、训练记录和模板附件。API Key 与设备同步凭据不会写入备份。'),
-                  ),
-                ],
-              ),
+          const SleeveSurface(
+            accent: AppColors.loadingYellow,
+            padding: EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(Icons.lock_outline, color: AppColors.loadingYellow),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text('备份包含资料、计划、训练记录和模板附件。API Key 与设备同步凭据不会写入备份。'),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 18),
@@ -89,7 +89,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  leading: const Icon(Icons.restore, color: AppColors.ember),
+                  leading: const Icon(
+                    Icons.restore,
+                    color: AppColors.plateGreen,
+                  ),
                   title: Text(
                     DateFormat('M月d日 HH:mm:ss').format(point.createdAt),
                   ),

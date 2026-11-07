@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_guard.dart';
 import '../plan/plan_repository.dart';
@@ -17,25 +18,16 @@ class HomePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final activePlan = ref.watch(activePlanProvider);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+      padding: appPagePadding(context),
       children: [
-        Text(
-          '力量举助手',
-          style: theme.textTheme.headlineLarge?.copyWith(
-            fontWeight: FontWeight.w900,
-            letterSpacing: -1,
-          ),
+        AppPageHeader(
+          title: '力量举助手',
+          subtitle: DateFormat('M月d日 EEEE').format(DateTime.now()),
         ),
-        const SizedBox(height: 6),
-        Text(
-          DateFormat('M月d日 EEEE').format(DateTime.now()),
-          style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.steel),
-        ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 24),
         activePlan.when(
           loading: () => const _TodayCard(plan: null, loading: true),
           error: (error, stackTrace) => Card(
@@ -46,65 +38,63 @@ class HomePage extends ConsumerWidget {
           ),
           data: (plan) => _TodayCard(plan: plan),
         ),
-        const SizedBox(height: 18),
-        Text(
-          '快捷入口',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _QuickAction(
+        const SizedBox(height: 28),
+        Text('快捷入口', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        SleeveSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          child: Column(
+            children: [
+              LoadedRow(
                 icon: Icons.history,
                 title: '训练日志',
                 subtitle: '查看历史与统计',
                 onTap: () => context.go('/journal'),
+                color: AppColors.plateGreen,
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _QuickAction(
+              const Divider(),
+              LoadedRow(
                 icon: Icons.calendar_month_outlined,
                 title: '计划',
                 subtitle: '预览与修改',
                 onTap: () => context.go('/plan'),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 18),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                const Icon(Icons.sync, color: AppColors.ember),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '本地数据',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '未连接电脑 · 本地修改会先安全保存',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.steel,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
             ),
+          ),
+          child: Row(
+            children: [
+              const PlateDot(color: AppColors.plateGreen, size: 14),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '本地数据',
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '未连接电脑 · 本地修改会先安全保存',
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.steel),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -128,6 +118,7 @@ class _TodayCard extends ConsumerWidget {
     }
     if (plan == null) {
       return _CardFrame(
+        accent: AppColors.plateBlue,
         eyebrow: '今天',
         title: '还没有训练计划',
         description: '先完成目标和身体背景问答，再由 AI 生成周期化计划。',
@@ -149,6 +140,7 @@ class _TodayCard extends ConsumerWidget {
           )
           .firstOrNull;
       return _CardFrame(
+        accent: AppColors.loadingYellow,
         eyebrow: '休息日',
         title: next == null ? '当前计划的训练已结束' : '今天没有训练安排',
         description: next == null
@@ -156,6 +148,7 @@ class _TodayCard extends ConsumerWidget {
             : '下一次训练：${DateFormat('M月d日').format(next.date)} · ${next.exercises.map((item) => item.name).join('、')}',
         button: '查看计划',
         onPressed: () => context.go('/plan'),
+        progress: _planProgress(plan!),
       );
     }
 
@@ -163,6 +156,7 @@ class _TodayCard extends ConsumerWidget {
     return workout.when(
       loading: () => const _TodayCard(plan: null, loading: true),
       error: (error, stackTrace) => _CardFrame(
+        accent: AppColors.collarRed,
         eyebrow: '训练',
         title: '读取训练状态失败',
         description: '$error',
@@ -172,12 +166,14 @@ class _TodayCard extends ConsumerWidget {
       data: (value) {
         if (value?.status == WorkoutStatus.completed) {
           return _CardFrame(
+            accent: AppColors.plateGreen,
             eyebrow: '今日已完成',
             title: '训练完成',
             description:
                 '感受：${value?.feeling?.label ?? '未记录'}${value?.comment?.isNotEmpty == true ? ' · ${value!.comment}' : ''}',
             button: '查看训练计划',
             onPressed: () => context.go('/plan'),
+            progress: _planProgress(plan!),
           );
         }
         if (value?.status == WorkoutStatus.inProgress) {
@@ -187,6 +183,7 @@ class _TodayCard extends ConsumerWidget {
           );
         }
         return _CardFrame(
+          accent: AppColors.plateBlue,
           eyebrow: '今天',
           title: todaySession.exercises.map((item) => item.name).join(' · '),
           description:
@@ -196,6 +193,19 @@ class _TodayCard extends ConsumerWidget {
         );
       },
     );
+  }
+
+  double _planProgress(TrainingPlan plan) {
+    if (plan.sessions.isEmpty) return 0;
+    final today = _dateOnly(DateTime.now());
+    final reached = plan.sessions
+        .where(
+          (session) =>
+              session.date.isBefore(today) ||
+              session.date.isAtSameMomentAs(today),
+        )
+        .length;
+    return reached / plan.sessions.length;
   }
 
   DateTime _dateOnly(DateTime value) =>
@@ -243,48 +253,75 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
     final total = widget.workout.exercises
         .expand((exercise) => exercise.sets)
         .length;
-    return Card(
-      color: AppColors.ember,
-      child: Padding(
-        padding: const EdgeInsets.all(22),
+    final progress = total == 0 ? 0.0 : completed / total;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.carbon,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: AppColors.darkSurfaceMuted),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Container(width: 6, color: AppColors.plateBlue),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '训练进行中',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w700,
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const PlateDot(color: AppColors.loadingYellow),
+                        const SizedBox(width: 8),
+                        const Text(
+                          '训练进行中',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '$completed/$total',
+                          style: AppType.data.copyWith(
+                            color: Colors.white,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _formatElapsed(elapsed),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -1,
+                    const SizedBox(height: 16),
+                    Text(
+                      _formatElapsed(elapsed),
+                      style: AppType.dataHero.copyWith(color: Colors.white),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${widget.workout.title} · $completed/$total 组',
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    Text(
+                      widget.workout.title,
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                    const SizedBox(height: 16),
+                    LoadTrack(
+                      value: progress,
+                      color: AppColors.plateGreen,
+                      trackColor: AppColors.darkSurfaceMuted,
+                      segments: 10,
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.carbon,
+                      ),
+                      onPressed: widget.onResume,
+                      child: const Text('返回训练'),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.ember,
-              ),
-              onPressed: widget.onResume,
-              child: const Text('返回训练'),
             ),
           ],
         ),
@@ -307,6 +344,8 @@ class _CardFrame extends StatelessWidget {
     required this.description,
     required this.button,
     required this.onPressed,
+    required this.accent,
+    this.progress,
   });
 
   final String eyebrow;
@@ -314,106 +353,85 @@ class _CardFrame extends StatelessWidget {
   final String description;
   final String button;
   final VoidCallback onPressed;
+  final Color accent;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return DecoratedBox(
+    return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2A2521), Color(0xFF141210)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: AppColors.carbon,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: AppColors.darkSurfaceMuted),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.bolt, color: AppColors.ember),
-                const SizedBox(width: 8),
-                Text(
-                  eyebrow,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w700,
-                  ),
+            Container(width: 6, color: accent),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        PlateDot(color: accent),
+                        const SizedBox(width: 8),
+                        Text(
+                          eyebrow,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      title,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      description,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: Colors.white70,
+                        height: 1.5,
+                      ),
+                    ),
+                    if (progress != null) ...[
+                      const SizedBox(height: 18),
+                      LoadTrack(
+                        value: progress!,
+                        color: accent,
+                        trackColor: AppColors.darkSurfaceMuted,
+                        segments: 10,
+                      ),
+                    ],
+                    const SizedBox(height: 22),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.carbon,
+                      ),
+                      onPressed: onPressed,
+                      child: Text(button),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text(
-              title,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              description,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: Colors.white70,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(onPressed: onPressed, child: Text(button)),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: AppColors.ember, size: 28),
-              const SizedBox(height: 20),
-              Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.steel,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

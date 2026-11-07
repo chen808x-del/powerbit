@@ -205,7 +205,10 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
               onTap: () => Navigator.pop(context, 'rest'),
             ),
             ListTile(
-              leading: const Icon(Icons.flag_outlined, color: Colors.red),
+              leading: const Icon(
+                Icons.flag_outlined,
+                color: AppColors.collarRed,
+              ),
               title: const Text('结束训练'),
               onTap: () => Navigator.pop(context, 'finish'),
             ),
@@ -273,7 +276,10 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
               onTap: () => Navigator.pop(context, 'skip'),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: Colors.red),
+              leading: const Icon(
+                Icons.delete_outline,
+                color: AppColors.collarRed,
+              ),
               title: const Text('删除动作'),
               onTap: () => Navigator.pop(context, 'delete'),
             ),
@@ -429,7 +435,10 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
               onTap: () => Navigator.pop(context, 'note'),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: Colors.red),
+              leading: const Icon(
+                Icons.delete_outline,
+                color: AppColors.collarRed,
+              ),
               title: const Text('删除'),
               onTap: () => Navigator.pop(context, 'delete'),
             ),
@@ -1100,11 +1109,13 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
 }
 
 abstract final class _WorkoutColors {
-  static const accent = AppColors.ember;
+  static const accent = AppColors.plateBlue;
   static const blue = accent;
+  static const success = AppColors.plateGreen;
+  static const rest = AppColors.loadingYellow;
   static const background = AppColors.paper;
   static const muted = AppColors.steel;
-  static const line = Color(0xFFE8E2DC);
+  static const line = AppColors.surfaceMuted;
 }
 
 class _WorkoutHeader extends StatelessWidget {
@@ -1144,12 +1155,9 @@ class _WorkoutHeader extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     elapsed,
-                    style: const TextStyle(
+                    style: AppType.dataHero.copyWith(
                       color: _WorkoutColors.blue,
-                      fontSize: 36,
-                      height: 1,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -1.5,
+                      fontSize: 38,
                     ),
                   ),
                 ),
@@ -1241,7 +1249,7 @@ class _WorkoutBottomBar extends StatelessWidget {
       top: false,
       child: Container(
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           border: Border(top: BorderSide(color: _WorkoutColors.line)),
         ),
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -1375,7 +1383,7 @@ class _RestTimerBubble extends StatelessWidget {
         : 0.0;
     return Material(
       key: const ValueKey('rest-timer-surface'),
-      color: Colors.white,
+      color: AppColors.surface,
       elevation: 8,
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
@@ -1399,7 +1407,7 @@ class _RestTimerBubble extends StatelessWidget {
                       value: value,
                       strokeWidth: 6,
                       strokeCap: StrokeCap.round,
-                      color: _WorkoutColors.accent,
+                      color: _WorkoutColors.rest,
                       backgroundColor: _WorkoutColors.line,
                     ),
                   );
@@ -1636,11 +1644,11 @@ class _WorkoutSetRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(8, 9, 6, 9),
         decoration: BoxDecoration(
           color: done
-              ? _WorkoutColors.accent.withValues(alpha: 0.08)
-              : const Color(0xFFF0F2F5),
+              ? _WorkoutColors.success.withValues(alpha: 0.1)
+              : AppColors.surfaceMuted.withValues(alpha: 0.55),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: done ? _WorkoutColors.accent : _WorkoutColors.line,
+            color: done ? _WorkoutColors.success : _WorkoutColors.line,
           ),
         ),
         child: Column(
@@ -1652,14 +1660,16 @@ class _WorkoutSetRow extends StatelessWidget {
                   height: 70,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: done
+                        ? _WorkoutColors.success
+                        : Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     '${setIndex + 1}',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                    style: AppType.data.copyWith(
+                      fontSize: 18,
+                      color: done ? Colors.white : AppColors.ink,
                     ),
                   ),
                 ),
@@ -1711,7 +1721,9 @@ class _WorkoutSetRow extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     style: IconButton.styleFrom(
                       backgroundColor: done || skipped
-                          ? _WorkoutColors.accent
+                          ? done
+                                ? _WorkoutColors.success
+                                : _WorkoutColors.muted
                           : Colors.white,
                       foregroundColor: done || skipped
                           ? Colors.white
@@ -1799,7 +1811,7 @@ class _ActualNumberField extends StatelessWidget {
       height: 70,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: accented ? _WorkoutColors.accent : Colors.white,
+          color: accented ? _WorkoutColors.success : Colors.white,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -1834,6 +1846,7 @@ class _ActualNumberField extends StatelessWidget {
                     decimal: true,
                   ),
                   style: TextStyle(
+                    fontFamily: 'BarlowCondensed',
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                     color: accented ? Colors.white : AppColors.ink,
@@ -1882,7 +1895,7 @@ class _RpeField extends StatelessWidget {
       height: 70,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: accented ? _WorkoutColors.accent : Colors.white,
+          color: accented ? _WorkoutColors.success : Colors.white,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -1917,6 +1930,7 @@ class _RpeField extends StatelessWidget {
                         color: accented ? Colors.white : _WorkoutColors.muted,
                       ),
                       style: TextStyle(
+                        fontFamily: 'BarlowCondensed',
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                         color: accented ? Colors.white : AppColors.ink,

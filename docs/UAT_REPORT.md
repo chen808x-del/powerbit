@@ -1,16 +1,16 @@
 # UAT and Verification Report
 
 - Date: 2026-11-07
-- Version: 1.0.10
-- Build: 11
+- Version: 1.1.0
+- Build: 12
 
 ## Automated verification
 
 | Check | Result |
 | --- | --- |
-| Dart formatting | Passed, no changes |
+| Dart formatting | Passed; all Dart sources formatted |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 60 tests |
+| `flutter test` | Passed, 65 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
@@ -18,6 +18,7 @@
 | Windows first-run database creation | Passed; local SQLite database created |
 | Windows automatic recovery point | Passed |
 | Bundled SQLite native libraries | Passed; Android ARMv7/ARM64/x86_64 and Windows DLL present |
+| Bundled design fonts | Passed; Noto Sans SC and Barlow Condensed assets present |
 | APK signature verification | Passed with APK Signature Scheme v2; personal sideload certificate is the Android debug signer |
 | APK package metadata | Passed; package and Chinese app label present |
 
@@ -57,6 +58,11 @@
 - Skipped and unfinished sets are excluded from workout and exercise volume.
 - Training detail shows total volume, duration, completed/skipped set states and plan comparison.
 - Unstarted plan days show each planned set in its own readable row with weight, reps, RPE and action notes.
+- The app uses the Load Sheet visual system with calibrated plate colors, sleeve rails and segmented progress tracks.
+- Bundled Barlow Condensed data typography and Noto Sans SC Chinese typography.
+- Primary navigation, home, plan, journal, profile and workout screens use the new visual hierarchy.
+- Plan setup, preview, AI settings, templates, sync, backup and editor screens adopt the same responsive design language.
+- Motion is limited to functional progress fills, navigation state and workout interactions, with reduced-motion support.
 - Cycle review unlock policy.
 - Real local HTTP pairing, synchronization and conflict detection.
 - Conflict resolution logic.
@@ -77,13 +83,17 @@ The following checks require resources not present in the current environment:
 3. Cross-device physical LAN test.
    - Real HTTP pairing, synchronization and conflict behavior pass between two local service instances.
    - A final pass on one physical Android phone and one Windows computer remains necessary to confirm the local firewall/router configuration.
+4. Pixel-level live-window visual review.
+   - The Windows app installs, launches, remains running and opens the existing local database.
+   - Automated widget tests cover a 390 px phone viewport and primary screens.
+   - Computer Use visual inspection was blocked by the Windows automation approval timeout; it was not bypassed.
 
 These items do not change the implemented acceptance criteria. They are environment-level execution checks.
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.10.apk`
-- `dist/PowerliftingTracker-Setup-1.0.10.exe`
+- `dist/powerlifting-assistant-1.1.0.apk`
+- `dist/PowerliftingTracker-Setup-1.1.0.exe`
 
 ## Build commands
 

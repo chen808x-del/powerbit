@@ -1,0 +1,312 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
+
+EdgeInsets appPagePadding(
+  BuildContext context, {
+  double top = 24,
+  double bottom = 32,
+  double minHorizontal = 20,
+  double maxContentWidth = 760,
+}) {
+  final width = MediaQuery.sizeOf(context).width;
+  final horizontal = width > maxContentWidth + minHorizontal * 2
+      ? (width - maxContentWidth) / 2
+      : minHorizontal;
+  return EdgeInsets.fromLTRB(horizontal, top, horizontal, bottom);
+}
+
+class AppPageHeader extends StatelessWidget {
+  const AppPageHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.accent = AppColors.plateBlue,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 5,
+          height: 56,
+          decoration: BoxDecoration(
+            color: accent,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 13),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.headlineLarge?.copyWith(fontSize: 34),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 5),
+                Text(
+                  subtitle!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+      ],
+    );
+  }
+}
+
+class PlateDot extends StatelessWidget {
+  const PlateDot({super.key, required this.color, this.size = 12});
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      child: Center(
+        child: Container(
+          width: size * 0.32,
+          height: size * 0.32,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class LoadPill extends StatelessWidget {
+  const LoadPill({
+    super.key,
+    required this.label,
+    this.color = AppColors.plateBlue,
+    this.foreground,
+  });
+
+  final String label;
+  final Color color;
+  final Color? foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = foreground ?? color;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PlateDot(color: color, size: 9),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class LoadTrack extends StatelessWidget {
+  const LoadTrack({
+    super.key,
+    required this.value,
+    this.color = AppColors.plateBlue,
+    this.trackColor,
+    this.segments = 8,
+    this.height = 8,
+  });
+
+  final double value;
+  final Color color;
+  final Color? trackColor;
+  final int segments;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = value.clamp(0.0, 1.0);
+    return Semantics(
+      label: '训练进度',
+      value: '${(progress * 100).round()}%',
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: progress),
+        duration: AppMotion.respectingReducedMotion(
+          context,
+          AppMotion.deliberate,
+        ),
+        curve: Curves.easeOutCubic,
+        builder: (context, animatedValue, child) {
+          final filled = (animatedValue * segments).ceil();
+          return Row(
+            children: [
+              for (var index = 0; index < segments; index++) ...[
+                if (index > 0) const SizedBox(width: 3),
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: AppMotion.respectingReducedMotion(
+                      context,
+                      AppMotion.quick,
+                    ),
+                    height: height,
+                    decoration: BoxDecoration(
+                      color: index < filled
+                          ? color
+                          : trackColor ??
+                                Theme.of(context).colorScheme.outlineVariant
+                                    .withValues(alpha: 0.8),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class SleeveSurface extends StatelessWidget {
+  const SleeveSurface({
+    super.key,
+    required this.child,
+    this.color,
+    this.accent = AppColors.plateBlue,
+    this.padding = const EdgeInsets.all(20),
+    this.radius = 22,
+  });
+
+  final Widget child;
+  final Color? color;
+  final Color accent;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: color ?? theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 5, color: accent),
+            Expanded(
+              child: Padding(padding: padding, child: child),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class LoadedRow extends StatelessWidget {
+  const LoadedRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.color = AppColors.plateBlue,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

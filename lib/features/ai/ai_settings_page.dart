@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import 'ai_gateway.dart';
 import 'ai_settings.dart';
@@ -51,27 +52,30 @@ class _AiSettingsPageState extends ConsumerState<AiSettingsPage> {
           ),
         ),
         data: (value) => ListView(
-          padding: const EdgeInsets.all(20),
+          padding: appPagePadding(context),
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Icon(
-                      value.isReady ? Icons.check_circle : Icons.info_outline,
-                      color: value.isReady ? Colors.green : AppColors.ember,
+            SleeveSurface(
+              accent: value.isReady
+                  ? AppColors.plateGreen
+                  : AppColors.loadingYellow,
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Icon(
+                    value.isReady ? Icons.check_circle : Icons.info_outline,
+                    color: value.isReady
+                        ? AppColors.plateGreen
+                        : AppColors.loadingYellow,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      value.isReady
+                          ? 'AI 配置已就绪。API Key 仅保存在本机安全存储中。'
+                          : '填写兼容聊天模型接口的地址、模型名称和 API Key 后才能使用 AI。',
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        value.isReady
-                            ? 'AI 配置已就绪。API Key 仅保存在本机安全存储中。'
-                            : '填写兼容聊天模型接口的地址、模型名称和 API Key 后才能使用 AI。',
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 20),
@@ -124,7 +128,9 @@ class _AiSettingsPageState extends ConsumerState<AiSettingsPage> {
               Text(
                 _message!,
                 style: TextStyle(
-                  color: _messageIsError ? Colors.red : Colors.green,
+                  color: _messageIsError
+                      ? AppColors.collarRed
+                      : AppColors.plateGreen,
                 ),
               ),
             ],

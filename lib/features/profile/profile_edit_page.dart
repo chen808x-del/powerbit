@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/load_system.dart';
 import 'profile_repository.dart';
 import 'user_profile.dart';
 
@@ -46,7 +47,7 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: appPagePadding(context),
           children: [
             const Text('这些信息将用于制定训练计划。'),
             const SizedBox(height: 20),

@@ -54,7 +54,7 @@ class _JournalDetailView extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = workout;
     return Scaffold(
-      backgroundColor: AppColors.paper,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         leading: const BackButton(),
         title: Text(DateFormat('yyyy年M月d日').format(date)),
@@ -136,11 +136,9 @@ class _SummaryHeader extends StatelessWidget {
             children: [
               Text(
                 '${volume.round()} kg',
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -1,
-                  color: AppColors.ember,
+                style: AppType.dataHero.copyWith(
+                  fontSize: 40,
+                  color: AppColors.plateGreen,
                 ),
               ),
               const SizedBox(height: 3),
@@ -210,7 +208,7 @@ class _ExerciseHistoryCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         '${volume.round()} 容量',
-                        style: const TextStyle(color: AppColors.steel),
+                        style: AppType.data.copyWith(color: AppColors.steel),
                       ),
                     ],
                   ),
@@ -257,7 +255,7 @@ class _HistorySetRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: completed
-            ? AppColors.ember.withValues(alpha: 0.08)
+            ? AppColors.plateGreen.withValues(alpha: 0.1)
             : AppColors.steel.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(10),
       ),
@@ -276,6 +274,7 @@ class _HistorySetRow extends StatelessWidget {
                   ? '跳过本组'
                   : '${_number(weight)} kg × $reps 次 · RPE ${_number(rpe)}',
               style: TextStyle(
+                fontFamily: 'BarlowCondensed',
                 fontSize: 15,
                 fontWeight: completed ? FontWeight.w700 : FontWeight.w500,
                 color: skipped
@@ -292,7 +291,7 @@ class _HistorySetRow extends StatelessWidget {
                 : skipped
                 ? Icons.redo
                 : Icons.remove,
-            color: completed ? AppColors.ember : AppColors.steel,
+            color: completed ? AppColors.plateGreen : AppColors.steel,
             size: 19,
           ),
         ],
@@ -422,9 +421,11 @@ class _PlannedExerciseCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 3),
-                      const Text(
+                      Text(
                         '0 容量',
-                        style: TextStyle(color: AppColors.steel),
+                        style: AppType.dataSmall.copyWith(
+                          color: AppColors.steel,
+                        ),
                       ),
                     ],
                   ),
@@ -485,6 +486,7 @@ class _PlannedSetRow extends StatelessWidget {
               '${_number(set.weightKg)} kg × ${set.reps} 次 · '
               'RPE ${_number(set.rpe)}',
               style: const TextStyle(
+                fontFamily: 'BarlowCondensed',
                 color: AppColors.ink,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
