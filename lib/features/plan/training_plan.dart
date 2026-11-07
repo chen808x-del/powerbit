@@ -1,6 +1,6 @@
 import 'plan_models.dart';
 
-enum TrainingPlanStatus { pending, active, completed, replaced }
+enum TrainingPlanStatus { pending, active, paused, completed, replaced }
 
 enum MissedSessionAction { makeup, shift, skip }
 

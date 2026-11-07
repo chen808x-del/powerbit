@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../ai/ai_guard.dart';
 import 'plan_models.dart';
 import 'plan_repository.dart';
+import 'plan_switch_sheet.dart';
 import 'training_plan.dart';
 
 class PlanPage extends ConsumerWidget {
@@ -18,6 +19,7 @@ class PlanPage extends ConsumerWidget {
     final draft = ref.watch(planDraftProvider);
     final active = ref.watch(activePlanProvider);
     final candidate = ref.watch(candidatePlanProvider);
+    final plans = ref.watch(trainingPlansProvider);
     final pendingPlan = candidate.value;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
@@ -76,7 +78,7 @@ class PlanPage extends ConsumerWidget {
                     _ActivePlanCard(
                       plan: plan,
                       onView: () => context.push('/plan/preview'),
-                      onNewPlan: () => _startNewPlan(context, ref, plan),
+                      onNewPlan: () => _openPlanSetup(context, ref),
                     ),
                     if (pendingPlan == null && draft.value != null) ...[
                       const SizedBox(height: 16),
@@ -89,6 +91,26 @@ class PlanPage extends ConsumerWidget {
                   ],
                 ),
         ),
+        if (plans.value?.any(
+              (plan) => plan.status != TrainingPlanStatus.active,
+            ) ==
+            true) ...[
+          const SizedBox(height: 24),
+          Text(
+            '计划库',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final plan in plans.value!.where(
+            (plan) => plan.status != TrainingPlanStatus.active,
+          ))
+            _SavedPlanCard(
+              plan: plan,
+              onSwitch: () => _switchPlan(context, ref, plan),
+            ),
+        ],
       ],
     );
   }
@@ -116,37 +138,93 @@ class PlanPage extends ConsumerWidget {
     }
   }
 
-  Future<void> _startNewPlan(
-    BuildContext context,
-    WidgetRef ref,
-    TrainingPlan current,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('制定新计划？'),
-        content: Text('新计划确认后会替换“${current.name}”，已有训练日志仍会保留。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('继续'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && context.mounted) {
-      await _openPlanSetup(context, ref);
-    }
-  }
-
   Future<void> _openPlanSetup(BuildContext context, WidgetRef ref) async {
     if (await ensureAiConfigured(context, ref) && context.mounted) {
       context.push('/plan/setup');
     }
+  }
+
+  Future<void> _switchPlan(
+    BuildContext context,
+    WidgetRef ref,
+    TrainingPlan plan,
+  ) async {
+    final selection = await showPlanSwitchSheet(context, plan: plan);
+    if (selection == null || !context.mounted) return;
+    try {
+      await ref
+          .read(planRepositoryProvider)
+          .activatePlanAt(
+            plan,
+            startWeek: selection.startWeek,
+            startDate: selection.startDate,
+          );
+      ref.invalidate(activePlanProvider);
+      ref.invalidate(trainingPlansProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('已切换到“${plan.name}”')));
+      }
+    } on Object catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('切换失败：$error')));
+      }
+    }
+  }
+}
+
+class _SavedPlanCard extends StatelessWidget {
+  const _SavedPlanCard({required this.plan, required this.onSwitch});
+
+  final TrainingPlan plan;
+  final VoidCallback onSwitch;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    plan.name,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Chip(label: Text(_statusLabel(plan.status))),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${plan.weeks}周 · ${plan.sessions.length}次训练'
+              ' · 原开始日期 ${DateFormat('yyyy年M月d日').format(plan.startDate)}',
+              style: const TextStyle(color: AppColors.steel),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: onSwitch, child: const Text('切换到此计划')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _statusLabel(TrainingPlanStatus status) {
+    return switch (status) {
+      TrainingPlanStatus.pending => '待确认',
+      TrainingPlanStatus.active => '执行中',
+      TrainingPlanStatus.paused => '已暂停',
+      TrainingPlanStatus.completed => '已完成',
+      TrainingPlanStatus.replaced => '历史计划',
+    };
   }
 }
 

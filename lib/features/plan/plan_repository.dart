@@ -21,6 +21,10 @@ final activePlanProvider = FutureProvider<TrainingPlan?>((ref) {
   return ref.watch(planRepositoryProvider).loadActivePlan();
 });
 
+final trainingPlansProvider = FutureProvider<List<TrainingPlan>>((ref) {
+  return ref.watch(planRepositoryProvider).loadPlans();
+});
+
 class PlanRepository {
   const PlanRepository(this.database);
 
@@ -57,16 +61,54 @@ class PlanRepository {
   }
 
   Future<TrainingPlan?> loadActivePlan() async {
-    final plans = database
-        .listByKind('training_plan')
-        .map((record) => TrainingPlan.fromJson(record.payload));
-    for (final plan in plans) {
+    for (final plan in await loadPlans()) {
       if (plan.status == TrainingPlanStatus.active) return plan;
     }
     return null;
   }
 
+  Future<List<TrainingPlan>> loadPlans() async {
+    final plans = database
+        .listByKind('training_plan')
+        .map((record) => TrainingPlan.fromJson(record.payload))
+        .toList();
+    plans.sort((a, b) {
+      if (a.status == TrainingPlanStatus.active &&
+          b.status != TrainingPlanStatus.active) {
+        return -1;
+      }
+      if (b.status == TrainingPlanStatus.active &&
+          a.status != TrainingPlanStatus.active) {
+        return 1;
+      }
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+    return plans;
+  }
+
   Future<void> activatePlan(TrainingPlan plan) async {
+    await activatePlanAt(
+      plan,
+      startWeek: 1,
+      startDate: plan.startDate,
+      consumeCandidate: true,
+    );
+  }
+
+  Future<void> activatePlanAt(
+    TrainingPlan plan, {
+    required int startWeek,
+    required DateTime startDate,
+    bool consumeCandidate = false,
+  }) async {
+    if (startWeek < 1 || startWeek > plan.weeks) {
+      throw ArgumentError.value(startWeek, 'startWeek');
+    }
+    final prepared = rebaseForExecution(
+      plan,
+      startWeek: startWeek,
+      startDate: startDate,
+    );
     for (final record in database.listByKind('training_plan')) {
       final existing = TrainingPlan.fromJson(record.payload);
       if (existing.status == TrainingPlanStatus.active) {
@@ -75,14 +117,14 @@ class PlanRepository {
           kind: 'training_plan',
           payload: existing
               .copyWith(
-                status: TrainingPlanStatus.replaced,
+                status: TrainingPlanStatus.paused,
                 updatedAt: DateTime.now().toUtc(),
               )
               .toJson(),
         );
       }
     }
-    final active = plan.copyWith(
+    final active = prepared.copyWith(
       status: TrainingPlanStatus.active,
       updatedAt: DateTime.now().toUtc(),
     );
@@ -91,7 +133,75 @@ class PlanRepository {
       kind: 'training_plan',
       payload: active.toJson(),
     );
-    database.softDelete('candidate_plan');
+    if (consumeCandidate) {
+      database.softDelete('candidate_plan');
+    }
+  }
+
+  TrainingPlan rebaseForExecution(
+    TrainingPlan plan, {
+    required int startWeek,
+    required DateTime startDate,
+  }) {
+    final remainingWeeks = plan.weeks - startWeek + 1;
+    final schedule = const PlanScheduleGenerator().generate(
+      startDate: startDate,
+      mode: plan.scheduleMode,
+      weeks: remainingWeeks,
+      trainingDaysPerWeek: plan.trainingDaysPerWeek,
+      weekdays: plan.trainingWeekdays,
+      deloadEvery: plan.deloadEvery,
+      enforcePlanRange: false,
+    );
+    final datesByRelativeWeek = <int, List<DateTime>>{};
+    for (final day in schedule) {
+      datesByRelativeWeek.putIfAbsent(day.week, () => []).add(day.date);
+    }
+    final counts = <int, int>{};
+    final sessions = <PlanSession>[];
+    for (final session in plan.sessions) {
+      if (session.week < startWeek) {
+        sessions.add(
+          session.copyWith(
+            isSkipped: true,
+            isMakeupPending: false,
+            isLocked: true,
+          ),
+        );
+        continue;
+      }
+      final relativeWeek = session.week - startWeek + 1;
+      final sessionIndex = counts[relativeWeek] ?? 0;
+      counts[relativeWeek] = sessionIndex + 1;
+      final weekDates = datesByRelativeWeek[relativeWeek] ?? const [];
+      if (weekDates.isEmpty) {
+        throw StateError('无法为第${session.week}周重新计算训练日期');
+      }
+      final date = weekDates[sessionIndex.clamp(0, weekDates.length - 1)];
+      sessions.add(
+        session.copyWith(
+          date: date,
+          isSkipped: false,
+          isMakeupPending: false,
+          isLocked: false,
+        ),
+      );
+    }
+    return TrainingPlan(
+      id: plan.id,
+      name: plan.name,
+      status: plan.status,
+      weeks: plan.weeks,
+      startDate: dateOnly(startDate),
+      scheduleMode: plan.scheduleMode,
+      trainingDaysPerWeek: plan.trainingDaysPerWeek,
+      trainingWeekdays: plan.trainingWeekdays,
+      deloadEvery: plan.deloadEvery,
+      sessions: sessions,
+      cycleSummary: plan.cycleSummary,
+      createdAt: plan.createdAt,
+      updatedAt: DateTime.now().toUtc(),
+    );
   }
 
   Future<void> updatePlan(TrainingPlan plan) async {

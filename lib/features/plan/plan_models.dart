@@ -297,8 +297,12 @@ class PlanScheduleGenerator {
     required int trainingDaysPerWeek,
     required Set<int> weekdays,
     int? deloadEvery,
+    bool enforcePlanRange = true,
   }) {
-    if (weeks < 4 || weeks > 12) {
+    if (weeks < 1) {
+      throw ArgumentError.value(weeks, 'weeks', '必须至少为1周');
+    }
+    if (enforcePlanRange && (weeks < 4 || weeks > 12)) {
       throw ArgumentError.value(weeks, 'weeks', '必须为4到12周');
     }
     if (trainingDaysPerWeek < 1 || trainingDaysPerWeek > 7) {

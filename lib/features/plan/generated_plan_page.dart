@@ -9,6 +9,7 @@ import '../ai/plan_generation_service.dart';
 import '../backup/backup_service.dart';
 import 'plan_day_editor_page.dart';
 import 'plan_repository.dart';
+import 'plan_switch_sheet.dart';
 import 'training_plan.dart';
 
 class GeneratedPlanPage extends ConsumerStatefulWidget {
@@ -69,34 +70,32 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
   }
 
   Future<void> _activate(TrainingPlan plan) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('使用这份计划？'),
-        content: const Text('确认后会替换当前计划，历史训练日志会保留。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('确认使用'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final selection = await showPlanSwitchSheet(context, plan: plan);
+    if (selection == null || !mounted) return;
     setState(() => _busy = true);
-    await ref.read(backupServiceProvider).createRecoveryPoint();
-    await ref.read(planRepositoryProvider).activatePlan(plan);
-    ref.read(planRepositoryProvider).deleteDraft();
-    ref.invalidate(activePlanProvider);
-    ref.invalidate(candidatePlanProvider);
-    ref.invalidate(planDraftProvider);
-    if (mounted) {
-      setState(() => _busy = false);
-      context.go('/plan');
+    try {
+      await ref.read(backupServiceProvider).createRecoveryPoint();
+      await ref
+          .read(planRepositoryProvider)
+          .activatePlanAt(
+            plan,
+            startWeek: selection.startWeek,
+            startDate: selection.startDate,
+            consumeCandidate: true,
+          );
+      ref.read(planRepositoryProvider).deleteDraft();
+      ref.invalidate(activePlanProvider);
+      ref.invalidate(trainingPlansProvider);
+      ref.invalidate(candidatePlanProvider);
+      ref.invalidate(planDraftProvider);
+      if (mounted) context.go('/plan');
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('计划启用失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 

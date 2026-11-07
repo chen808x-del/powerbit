@@ -319,6 +319,47 @@ void main() {
     expect(database.getRecord('candidate_plan'), isNotNull);
   });
 
+  testWidgets('lists saved plans and opens the switch schedule panel', (
+    tester,
+  ) async {
+    final activePlan = _simplePlan(
+      id: 'saved-a',
+      name: 'A计划',
+      status: TrainingPlanStatus.active,
+    );
+    final pausedPlan = _simplePlan(
+      id: 'saved-b',
+      name: 'B计划',
+      status: TrainingPlanStatus.paused,
+    );
+    for (final plan in [activePlan, pausedPlan]) {
+      database.putRecord(
+        id: plan.id,
+        kind: 'training_plan',
+        payload: plan.toJson(),
+      );
+    }
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('计划').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('计划库'), findsOneWidget);
+    expect(find.text('B计划'), findsOneWidget);
+    await tester.ensureVisible(find.text('切换到此计划'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('切换到此计划'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('开始执行计划'), findsOneWidget);
+    expect(find.text('从第几周开始执行'), findsOneWidget);
+    expect(find.text('开始执行日期'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('计划库'), findsOneWidget);
+  });
+
   testWidgets('starts today workout and saves a completed set', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -410,4 +451,51 @@ void main() {
     expect(completed.payload['status'], 'completed');
     expect(completed.payload['feeling'], 'medium');
   });
+}
+
+TrainingPlan _simplePlan({
+  required String id,
+  required String name,
+  required TrainingPlanStatus status,
+}) {
+  final start = DateTime.now().add(const Duration(days: 1));
+  final now = DateTime.now().toUtc();
+  final sessions = [
+    for (final day in const PlanScheduleGenerator().generate(
+      startDate: DateTime(2026, 11, 2),
+      mode: PlanScheduleMode.interval,
+      weeks: 4,
+      trainingDaysPerWeek: 1,
+      weekdays: {},
+    ))
+      PlanSession(
+        id: '$id-${day.week}',
+        week: day.week,
+        date: start.add(Duration(days: (day.week - 1) * 7)),
+        isDeload: false,
+        exercises: const [
+          PlanExercise(
+            id: 'squat',
+            name: '深蹲',
+            type: LiftType.squat,
+            sets: [PlannedSet(weightKg: 100, reps: 5, rpe: 8)],
+          ),
+        ],
+      ),
+  ];
+  return TrainingPlan(
+    id: id,
+    name: name,
+    status: status,
+    weeks: 4,
+    startDate: start,
+    scheduleMode: PlanScheduleMode.interval,
+    trainingDaysPerWeek: 1,
+    trainingWeekdays: const {},
+    deloadEvery: null,
+    cycleSummary: '',
+    createdAt: now,
+    updatedAt: now,
+    sessions: sessions,
+  );
 }

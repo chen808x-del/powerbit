@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-06
-- Version: 1.0.3
-- Build: 4
+- Version: 1.0.4
+- Build: 5
 
 ## Automated verification
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Dart formatting | Passed, no changes |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 53 tests |
+| `flutter test` | Passed, 55 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
@@ -35,6 +35,8 @@
 - Long plans split into bounded AI batches.
 - Week expansion state remains stable while scrolling the generated-plan review.
 - Generated plan remains available as a draft after leaving the confirmation screen.
+- Multiple plans remain stored while only one plan is active.
+- Switching plans supports a chosen starting week and starting date.
 - Dialog cancel and confirm actions use equal large touch targets.
 - Workout RPE uses 5.0-10.0 in 0.5 steps.
 - Completed and skipped sets can be returned to pending.
@@ -64,8 +66,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.3.apk`
-- `dist/PowerliftingTracker-Setup-1.0.3.exe`
+- `dist/powerlifting-assistant-1.0.4.apk`
+- `dist/PowerliftingTracker-Setup-1.0.4.exe`
 
 ## Build commands
 
