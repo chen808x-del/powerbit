@@ -316,7 +316,7 @@ class _PlanPreviewPageState extends ConsumerState<PlanPreviewPage> {
   }
 }
 
-class _PlanBody extends StatelessWidget {
+class _PlanBody extends StatefulWidget {
   const _PlanBody({
     required this.plan,
     required this.onOpenSession,
@@ -336,21 +336,29 @@ class _PlanBody extends StatelessWidget {
   final VoidCallback onReview;
 
   @override
+  State<_PlanBody> createState() => _PlanBodyState();
+}
+
+class _PlanBodyState extends State<_PlanBody> {
+  final Set<int> _expandedWeeks = {};
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final today = dateOnly(DateTime.now());
-    final weeks = plan.sessions.map((session) => session.week).toSet().toList()
-      ..sort();
-    final reached = plan.sessions
+    final weeks =
+        widget.plan.sessions.map((session) => session.week).toSet().toList()
+          ..sort();
+    final reached = widget.plan.sessions
         .where(
           (session) =>
               session.date.isBefore(today) ||
               session.date.isAtSameMomentAs(today),
         )
         .length;
-    final progress = plan.sessions.isEmpty
+    final progress = widget.plan.sessions.isEmpty
         ? 0.0
-        : reached / plan.sessions.length;
+        : reached / widget.plan.sessions.length;
     return ListView(
       padding: appPagePadding(context, top: 16),
       children: [
@@ -366,7 +374,8 @@ class _PlanBody extends StatelessWidget {
                   const PlateDot(color: AppColors.loadingYellow),
                   const SizedBox(width: 8),
                   Text(
-                    '${plan.scheduleMode.label} · ${plan.trainingDaysPerWeek}练/周',
+                    '${widget.plan.scheduleMode.label} · '
+                    '${widget.plan.trainingDaysPerWeek}练/周',
                     style: const TextStyle(
                       color: Colors.white70,
                       fontWeight: FontWeight.w700,
@@ -376,7 +385,7 @@ class _PlanBody extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                plan.name,
+                widget.plan.name,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w900,
                   color: Colors.white,
@@ -384,13 +393,13 @@ class _PlanBody extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                '${plan.weeks}周 · ${plan.sessions.length}次训练',
+                '${widget.plan.weeks}周 · ${widget.plan.sessions.length}次训练',
                 style: AppType.data.copyWith(color: Colors.white70),
               ),
-              if (plan.cycleSummary.isNotEmpty) ...[
+              if (widget.plan.cycleSummary.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Text(
-                  plan.cycleSummary,
+                  widget.plan.cycleSummary,
                   style: const TextStyle(color: Colors.white70, height: 1.5),
                 ),
               ],
@@ -408,16 +417,28 @@ class _PlanBody extends StatelessWidget {
         for (final week in weeks)
           _WeekSection(
             week: week,
-            sessions: plan.sessions
+            sessions: widget.plan.sessions
                 .where((session) => session.week == week)
                 .toList(),
             today: today,
-            onOpenSession: onOpenSession,
-            onMissed: onMissed,
+            expanded: _expandedWeeks.contains(week),
+            onExpansionChanged: (expanded) {
+              setState(() {
+                if (expanded) {
+                  _expandedWeeks.add(week);
+                } else {
+                  _expandedWeeks.remove(week);
+                }
+              });
+            },
+            onOpenSession: widget.onOpenSession,
+            onMissed: widget.onMissed,
           ),
         const SizedBox(height: 10),
         SleeveSurface(
-          accent: canReview ? AppColors.plateGreen : AppColors.loadingYellow,
+          accent: widget.canReview
+              ? AppColors.plateGreen
+              : AppColors.loadingYellow,
           padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,19 +449,19 @@ class _PlanBody extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                canReview ? '根据已完成训练生成总结和后续建议。' : '计划执行满一周且存在训练记录后解锁。',
+                widget.canReview ? '根据已完成训练生成总结和后续建议。' : '计划执行满一周且存在训练记录后解锁。',
                 style: const TextStyle(color: AppColors.steel),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
-                onPressed: canReview ? onReview : null,
-                child: Text(review == null ? '生成复盘总结' : '查看复盘总结'),
+                onPressed: widget.canReview ? widget.onReview : null,
+                child: Text(widget.review == null ? '生成复盘总结' : '查看复盘总结'),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
-        OutlinedButton(onPressed: onNewPlan, child: const Text('制定新计划')),
+        OutlinedButton(onPressed: widget.onNewPlan, child: const Text('制定新计划')),
       ],
     );
   }
@@ -451,6 +472,8 @@ class _WeekSection extends StatelessWidget {
     required this.week,
     required this.sessions,
     required this.today,
+    required this.expanded,
+    required this.onExpansionChanged,
     required this.onOpenSession,
     required this.onMissed,
   });
@@ -458,15 +481,20 @@ class _WeekSection extends StatelessWidget {
   final int week;
   final List<PlanSession> sessions;
   final DateTime today;
+  final bool expanded;
+  final ValueChanged<bool> onExpansionChanged;
   final ValueChanged<PlanSession> onOpenSession;
   final ValueChanged<PlanSession> onMissed;
 
   @override
   Widget build(BuildContext context) {
     return Card(
+      key: ValueKey('plan-preview-week-$week'),
       margin: const EdgeInsets.only(bottom: 12),
       child: ExpansionTile(
-        initiallyExpanded: week == 1,
+        initiallyExpanded: expanded,
+        maintainState: true,
+        onExpansionChanged: onExpansionChanged,
         title: Text(
           '第$week周${sessions.first.isDeload ? ' · 减载' : ''}',
           style: const TextStyle(fontWeight: FontWeight.w800),

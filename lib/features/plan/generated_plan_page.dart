@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_gateway.dart';
+import '../ai/ai_task_activity.dart';
 import '../ai/clarification_dialogs.dart';
 import '../ai/clarification_models.dart';
 import '../ai/clarification_repository.dart';
@@ -28,7 +27,7 @@ class GeneratedPlanPage extends ConsumerStatefulWidget {
 
 class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
   bool _busy = false;
-  final Set<int> _expandedWeeks = {1};
+  final Set<int> _expandedWeeks = {};
   ClarificationSession _revisionSession = const ClarificationSession();
   String _revisionRequest = '';
   ClarificationSummary? _revisionSummary;
@@ -458,17 +457,19 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
       final draft = await ref.read(planDraftProvider.future);
       if (draft == null) throw const AiRequestException('计划配置草稿不存在');
       if (!mounted) return;
-      unawaited(
-        ref
-            .read(planRevisionJobProvider.notifier)
-            .start(
-              plan: plan,
-              draft: draft,
-              request: _revisionRequest,
-              session: _revisionSession,
-              summary: summary,
-            ),
-      );
+      final started = ref
+          .read(planRevisionJobProvider.notifier)
+          .start(
+            plan: plan,
+            draft: draft,
+            request: _revisionRequest,
+            session: _revisionSession,
+            summary: summary,
+          );
+      if (!started) {
+        showAiTaskBusyMessage(context);
+        return;
+      }
       setState(() {
         _revisionPlanId = null;
         _revisionRequest = '';
@@ -626,6 +627,7 @@ class _PlanReview extends StatelessWidget {
         const SizedBox(height: 20),
         for (final week in plan.sessions.map((item) => item.week).toSet())
           _WeekPlan(
+            key: ValueKey('generated-plan-week-$week'),
             week: week,
             sessions: plan.sessions
                 .where((session) => session.week == week)
@@ -665,6 +667,7 @@ class _PlanReview extends StatelessWidget {
 
 class _WeekPlan extends StatelessWidget {
   const _WeekPlan({
+    super.key,
     required this.week,
     required this.sessions,
     required this.expanded,

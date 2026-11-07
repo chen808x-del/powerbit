@@ -153,6 +153,20 @@ void main() {
       expect(find.text('跳过本组'), findsOneWidget);
       expect(find.textContaining('220 kg × 5 次 · RPE 10'), findsOneWidget);
       expect(find.textContaining('1500'), findsNothing);
+      expect(find.text('编辑训练记录'), findsNothing);
+      await tester.tap(find.byTooltip('训练日操作'));
+      await tester.pumpAndSettle();
+      expect(find.text('编辑'), findsOneWidget);
+      expect(find.text('复制到某日'), findsOneWidget);
+      await tester.tap(find.text('复制到某日'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('选择'));
+      await tester.pumpAndSettle();
+      expect(find.text('覆盖当天计划'), findsOneWidget);
+      expect(find.text('新增一练'), findsOneWidget);
+      expect(find.text('取消'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );
@@ -241,6 +255,31 @@ void main() {
     expect(find.byKey(const ValueKey('planned-set-planned-squat-0')), findsOne);
     expect(find.byKey(const ValueKey('planned-set-planned-squat-2')), findsOne);
     expect(find.textContaining('82.5kg×3@6 /'), findsNothing);
+    await tester.tap(find.byTooltip('训练日操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑'), findsOneWidget);
+    expect(find.text('复制到某日'), findsOneWidget);
+    await tester.tap(find.text('复制到某日'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择'));
+    await tester.pumpAndSettle();
+    expect(find.text('覆盖当天计划'), findsOneWidget);
+    expect(find.text('新增一练'), findsOneWidget);
+    expect(find.text('取消'), findsOneWidget);
+    await tester.tap(find.text('新增一练'));
+    await tester.pumpAndSettle();
+    final copied = database
+        .listByKind(WorkoutRepository.recordKind)
+        .map((record) => WorkoutLog.fromJson(record.payload))
+        .single;
+    expect(copied.status, WorkoutStatus.inProgress);
+    expect(copied.exercises.first.notes, isEmpty);
+    expect(copied.exercises.first.sets.first.status, SetStatus.pending);
+    expect(copied.exercises.first.sets.first.actualWeightKg, 82.5);
+    final updatedPlan = TrainingPlan.fromJson(
+      database.getRecord(plan.id)!.payload,
+    );
+    expect(updatedPlan.sessions, hasLength(2));
     expect(tester.takeException(), isNull);
   });
 }

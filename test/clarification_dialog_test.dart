@@ -84,6 +84,20 @@ void main() {
     tester,
   ) async {
     bool? applied;
+    final unchangedWeek = PlanSession(
+      id: 'session-week-2',
+      week: 2,
+      date: DateTime(2026, 11, 16),
+      isDeload: false,
+      exercises: const [
+        PlanExercise(
+          id: 'squat',
+          name: '深蹲',
+          type: LiftType.squat,
+          sets: [PlannedSet(weightKg: 102.5, reps: 5, rpe: 8)],
+        ),
+      ],
+    );
     final before = _plan(
       exercises: const [
         PlanExercise(
@@ -99,6 +113,7 @@ void main() {
           sets: [PlannedSet(weightKg: 140, reps: 3, rpe: 8)],
         ),
       ],
+      extraSessions: [unchangedWeek],
     );
     final after = _plan(
       exercises: const [
@@ -121,6 +136,7 @@ void main() {
           sets: [PlannedSet(weightKg: 140, reps: 3, rpe: 8)],
         ),
       ],
+      extraSessions: [unchangedWeek],
     );
 
     await tester.pumpWidget(
@@ -141,7 +157,6 @@ void main() {
                       preserved: ['原训练日期不变'],
                       risks: ['周五训练时间可能增加'],
                     ),
-                    changedSessionIds: const {'session'},
                   );
                 },
                 child: const Text('查看差异'),
@@ -155,6 +170,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('增加卧推与三头动作'), findsOneWidget);
+    expect(find.text('第1周'), findsOneWidget);
+    expect(find.textContaining('100kg × 5 · RPE 8'), findsNothing);
+    await tester.ensureVisible(find.text('第1周'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('第1周'));
+    await tester.pumpAndSettle();
     expect(find.text('修改前'), findsWidgets);
     expect(find.text('修改后'), findsWidgets);
     expect(find.textContaining('100kg × 5 · RPE 8'), findsOneWidget);
@@ -165,11 +186,21 @@ void main() {
     await tester.tap(find.text('第1周'));
     await tester.pumpAndSettle();
     expect(find.textContaining('100kg × 5 · RPE 8'), findsNothing);
-    await tester.ensureVisible(find.text('第1周'));
+    await tester.scrollUntilVisible(
+      find.text('第2周'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('第1周'));
+    await tester.tap(find.text('第2周'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('100kg × 5 · RPE 8'), findsOneWidget);
+    expect(find.text('本周计划无改变'), findsOneWidget);
+    final scrollable = find.byType(Scrollable).first;
+    await tester.drag(scrollable, const Offset(0, -260));
+    await tester.pumpAndSettle();
+    await tester.drag(scrollable, const Offset(0, 260));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('100kg × 5 · RPE 8'), findsNothing);
     await tester.tap(find.text('应用修改'));
     await tester.pumpAndSettle();
     expect(applied, isTrue);
@@ -226,7 +257,10 @@ void main() {
   });
 }
 
-TrainingPlan _plan({required List<PlanExercise> exercises}) {
+TrainingPlan _plan({
+  required List<PlanExercise> exercises,
+  List<PlanSession> extraSessions = const [],
+}) {
   final now = DateTime.utc(2026, 11, 7);
   return TrainingPlan(
     id: 'plan',
@@ -245,6 +279,7 @@ TrainingPlan _plan({required List<PlanExercise> exercises}) {
         isDeload: false,
         exercises: exercises,
       ),
+      ...extraSessions,
     ],
     cycleSummary: '',
     deloadEvery: 4,

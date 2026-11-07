@@ -192,3 +192,15 @@ Navigation: a loaded bottom rail with one highlighted plate
 - Full regression suite: 85 passing tests.
 - Android APK: version 1.2.2, versionCode 16, `powerbit`, APK Signature Scheme v2, bundled SQLite for ARMv7, ARM64 and x86_64.
 - Windows runtime and installer: 1.2.2+16; silent upgrade completed and the existing local database remained present.
+
+## 2026-11-07 Alignment, expansion, background AI and journal actions
+
+- Metric alignment uses a single repeated cell structure: equal-width containers, centered 23px label tracks, and centered 34px value tracks. Actual rendered screenshots were generated at a 390×844 logical viewport for active and completed rows.
+- All plan week groups now receive their expansion state from the page. The first week is no longer treated as expanded by default in preview, confirmation or diff views.
+- Diff sessions are built from the union of the original and revised plans. Metadata changes remain visible, but an exercise appears only when its set count, weight, reps or RPE changes. Notes-only changes do not create a visible action comparison.
+- Every week card remains present. An unchanged week shows “本周计划无改变” only after the user opens that card.
+- Plan generation, template analysis/summary and final plan revision use one shared activity provider. Only one may run at a time; a second attempt uses the exact message “现在ai有一份尚未完成的任务”.
+- Background results live in Riverpod providers outside the page route, so navigating away does not cancel them while the app remains open.
+- Journal details expose edit and copy-to-date actions for both completed workouts and planned sessions.
+- Copying preserves movement values while resetting all sets to pending and removing notes, feelings, completion and skipped states.
+- Target-day conflicts offer overwrite, add another workout, or cancel. Overwrite with multiple sessions opens a specific-session selector.

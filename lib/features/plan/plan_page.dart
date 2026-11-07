@@ -202,7 +202,6 @@ class PlanPage extends ConsumerWidget {
       before: pendingPlan,
       after: revised,
       summary: summary,
-      changedSessionIds: job.changedSessionIds,
     );
     if (!context.mounted || !apply) return;
     ref.read(planRepositoryProvider).saveCandidate(revised);

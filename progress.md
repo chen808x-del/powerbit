@@ -45,23 +45,22 @@
 |------|--------|
 | Dart formatting | Passed |
 | `flutter analyze` | Passed, no issues |
-| Full Flutter test suite | Passed, 85 tests |
+| Full Flutter test suite | Passed, 93 tests |
 | Android release build | Passed |
 | Android APK signature | Passed, APK Signature Scheme v2 |
-| Android metadata | Version 1.2.2, versionCode 16, label powerbit |
+| Android metadata | Version 1.2.3, versionCode 17, label powerbit |
 | Android native resources | SQLite and bundled fonts present |
 | Windows release build | Passed |
 | Windows installer | Passed |
-| Installed Windows runtime | Version 1.2.2+16, responding, title powerbit |
+| Installed Windows runtime | Version 1.2.3+17, responding, database retained |
 | Existing local database after upgrade | Present |
 | SHA-256 checksums | Both release artifacts match |
-| Full Flutter tests after follow-up fixes | Passed, 82 tests |
-| Android 15 picker build | Passed; photo-picker fallback compiled into 1.2.2 |
-| Windows upgrade to 1.2.2 | Passed; local database retained |
+| Android 15 picker build | Passed; photo-picker fallback compiled into 1.2.3 |
+| Windows upgrade to 1.2.3 | Passed; local database retained |
 | Final static analysis | Passed; no issues |
-| Final full regression suite | Passed, 85 tests |
-| Final APK verification | Passed; v2 signature, version 1.2.2, versionCode 16 |
-| Final release artifacts | `dist/powerbit-1.2.2.apk` and `dist/powerbit-Setup-1.2.2.exe` |
+| Final full regression suite | Passed, 93 tests |
+| Final APK verification | Passed; v2 signature, version 1.2.3, versionCode 17 |
+| Final release artifacts | `dist/powerbit-1.2.3.apk` and `dist/powerbit-Setup-1.2.3.exe` |
 
 ## Error Log
 
@@ -73,3 +72,19 @@
 | 2026-11-07 | The plan-picker test scroll finder matched multiple scrollables | Scoped scrolling to the primary scrollable. |
 | 2026-11-07 | Weekly diff header was below the fixed action bar in the test viewport | Scrolled the header into view before tapping. |
 | 2026-11-07 | Navigation widget test lacked Riverpod scope after the background-job listener was added | Wrapped the test app in `ProviderScope`. |
+
+### Alignment, background AI and journal actions
+
+- **Status:** complete
+- Added shared background task activity and single-task enforcement across plan generation, template parsing and plan revisions.
+- Added exact busy-state feedback, completion/failure notices and resumable results.
+- Reworked workout metric cells into equal, centered visual columns and captured rendered phone-width screenshots.
+- Made preview, confirmation and diff week cards default to collapsed and persist explicit expansion state while scrolling.
+- Filtered changed actions by set values, while keeping unchanged weeks visible with the confirmed empty message.
+- Added journal-day edit/copy menus, removed the old bottom edit button, and implemented overwrite/add/cancel plus specific-session selection.
+- Release candidate: 1.2.3+17.
+- Final static analysis passed with no issues.
+- Final full regression suite passed with 93 tests.
+- Android APK verified as version 1.2.3, versionCode 17 with APK Signature Scheme v2.
+- Windows runtime verified as 1.2.3+17 after silent installation; the existing local database remained present.
+- Release artifacts: `dist/powerbit-1.2.3.apk` and `dist/powerbit-Setup-1.2.3.exe`.

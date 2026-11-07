@@ -48,7 +48,7 @@ void main() {
       risks: ['训练时间可能增加'],
     );
 
-    final future = container
+    final started = container
         .read(planRevisionJobProvider.notifier)
         .start(
           plan: plan,
@@ -57,6 +57,7 @@ void main() {
           session: const ClarificationSession(),
           summary: summary,
         );
+    expect(started, isTrue);
     expect(container.read(planRevisionJobProvider).isRunning, isTrue);
 
     responseCompleter.complete(
@@ -92,7 +93,10 @@ void main() {
         headers: {'content-type': 'application/json; charset=utf-8'},
       ),
     );
-    await future;
+    for (var attempt = 0; attempt < 100; attempt++) {
+      if (!container.read(planRevisionJobProvider).isRunning) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
 
     final completed = container.read(planRevisionJobProvider);
     expect(completed.isCompleted, isTrue);

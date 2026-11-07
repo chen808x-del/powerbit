@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../plan/plan_day_editor_page.dart';
 import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
+import '../workout/workout_copy_service.dart';
 import '../workout/workout_correction_page.dart';
 import '../workout/workout_log.dart';
 import '../workout/workout_repository.dart';
@@ -33,10 +35,296 @@ class JournalDetailPage extends ConsumerWidget {
         appBar: AppBar(title: Text(DateFormat('yyyy年M月d日').format(date))),
         body: Center(child: Text('读取训练失败：$error')),
       ),
-      data: (workout) =>
-          _JournalDetailView(date: date, workout: workout, session: session),
+      data: (workout) => _JournalDetailView(
+        date: date,
+        workout: workout,
+        session: session,
+        onEdit: () => _edit(context, ref, plan, session, workout),
+        onCopy: () => _copyToDate(context, ref, plan, session, workout),
+      ),
     );
   }
+
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref,
+    TrainingPlan? plan,
+    PlanSession? session,
+    WorkoutLog? workout,
+  ) async {
+    if (workout != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => WorkoutCorrectionPage(workout: workout),
+        ),
+      );
+      return;
+    }
+    if (plan == null || session == null) return;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) =>
+            PlanDayEditorPage(plan: plan, sessionId: session.id),
+      ),
+    );
+    if (changed == true) ref.invalidate(activePlanProvider);
+  }
+
+  Future<void> _copyToDate(
+    BuildContext context,
+    WidgetRef ref,
+    TrainingPlan? plan,
+    PlanSession? session,
+    WorkoutLog? workout,
+  ) async {
+    if (workout == null && (plan == null || session == null)) return;
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime.now().subtract(const Duration(days: 3650)),
+      lastDate: DateTime.now().add(const Duration(days: 3650)),
+      helpText: '选择复制到哪一天',
+      confirmText: '选择',
+      cancelText: '取消',
+    );
+    if (selected == null || !context.mounted) return;
+
+    final targetDate = DateTime(selected.year, selected.month, selected.day);
+    final targets = _copyTargets(ref, plan, targetDate);
+    var action = _CopyAction.addAnother;
+    _CopyTarget? overwriteTarget;
+    if (targets.isNotEmpty) {
+      action =
+          await showDialog<_CopyAction>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              title: Text('${selected.month}月${selected.day}日已有训练'),
+              children: [
+                SimpleDialogOption(
+                  onPressed: () =>
+                      Navigator.pop(context, _CopyAction.overwrite),
+                  child: const ListTile(
+                    leading: Icon(Icons.swap_horiz),
+                    title: Text('覆盖当天计划'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                SimpleDialogOption(
+                  onPressed: () =>
+                      Navigator.pop(context, _CopyAction.addAnother),
+                  child: const ListTile(
+                    leading: Icon(Icons.add),
+                    title: Text('新增一练'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context),
+                  child: const ListTile(
+                    leading: Icon(Icons.close),
+                    title: Text('取消'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+            ),
+          ) ??
+          _CopyAction.cancel;
+      if (action == _CopyAction.cancel || !context.mounted) return;
+      if (action == _CopyAction.overwrite) {
+        overwriteTarget = targets.length == 1
+            ? targets.single
+            : await showModalBottomSheet<_CopyTarget>(
+                context: context,
+                builder: (context) => SafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.all(18),
+                        child: Text(
+                          '选择要覆盖哪一场训练',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      for (final target in targets)
+                        ListTile(
+                          leading: Icon(
+                            target.workout != null
+                                ? Icons.fitness_center
+                                : Icons.calendar_today_outlined,
+                          ),
+                          title: Text(target.displayTitle),
+                          onTap: () => Navigator.pop(context, target),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+        if (overwriteTarget == null || !context.mounted) return;
+      }
+    }
+
+    final copyService = ref.read(workoutCopyServiceProvider);
+    final repository = ref.read(workoutRepositoryProvider);
+    final sourceSession = workout == null
+        ? session!
+        : copyService.sourceFromWorkout(workout);
+    PlanSession? targetSession;
+    WorkoutLog? targetWorkout;
+    if (overwriteTarget != null) {
+      targetSession = overwriteTarget.session;
+      targetWorkout = overwriteTarget.workout;
+    }
+
+    var linkedSessionId = targetSession?.id ?? targetWorkout?.sessionId;
+    PlanSession? planSessionToAdd;
+    if (action == _CopyAction.addAnother && plan != null) {
+      planSessionToAdd = copyService.newPlanSession(
+        plan: plan,
+        source: sourceSession,
+        targetDate: targetDate,
+      );
+      linkedSessionId = planSessionToAdd.id;
+    }
+
+    if (plan != null && targetSession != null) {
+      final sessions = [
+        for (final item in plan.sessions)
+          if (item.id == targetSession.id)
+            copyService.copyPlanSession(
+              target: targetSession,
+              source: sourceSession,
+              targetDate: targetDate,
+            )
+          else
+            item,
+      ];
+      await ref
+          .read(planRepositoryProvider)
+          .updatePlan(
+            plan.copyWith(
+              sessions: sessions,
+              updatedAt: DateTime.now().toUtc(),
+            ),
+          );
+      ref.invalidate(activePlanProvider);
+      ref.invalidate(trainingPlansProvider);
+    } else if (planSessionToAdd != null) {
+      await ref
+          .read(planRepositoryProvider)
+          .updatePlan(
+            plan!.copyWith(
+              sessions: [...plan.sessions, planSessionToAdd],
+              updatedAt: DateTime.now().toUtc(),
+            ),
+          );
+      ref.invalidate(activePlanProvider);
+      ref.invalidate(trainingPlansProvider);
+    }
+
+    final copied = workout == null
+        ? copyService.fromSession(
+            plan: plan!,
+            source: sourceSession,
+            targetDate: targetDate,
+            id: targetWorkout?.id,
+            sessionId: linkedSessionId,
+          )
+        : copyService.fromWorkout(
+            source: workout,
+            targetDate: targetDate,
+            id: targetWorkout?.id,
+            sessionId: linkedSessionId,
+            planId: targetSession != null
+                ? plan!.id
+                : targetWorkout?.planId ?? plan?.id,
+          );
+    repository.save(copied);
+    ref.invalidate(workoutLogsProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              action == _CopyAction.overwrite
+                  ? '已覆盖${selected.month}月${selected.day}日的训练'
+                  : '已将训练复制到${selected.month}月${selected.day}日',
+            ),
+          ),
+        );
+    }
+  }
+
+  List<_CopyTarget> _copyTargets(
+    WidgetRef ref,
+    TrainingPlan? plan,
+    DateTime date,
+  ) {
+    final targetWorkouts = ref
+        .read(workoutRepositoryProvider)
+        .list()
+        .where(
+          (workout) =>
+              workout.date.year == date.year &&
+              workout.date.month == date.month &&
+              workout.date.day == date.day,
+        )
+        .toList();
+    final linkedSessionIds = targetWorkouts
+        .map((workout) => workout.sessionId)
+        .toSet();
+    final targetSessions = (plan?.sessions ?? const <PlanSession>[])
+        .where(
+          (session) =>
+              session.date.year == date.year &&
+              session.date.month == date.month &&
+              session.date.day == date.day &&
+              !linkedSessionIds.contains(session.id),
+        )
+        .toList();
+    return [
+      for (final workout in targetWorkouts)
+        _CopyTarget(
+          workout: workout,
+          session: _linkedSession(plan, workout.sessionId),
+        ),
+      for (final session in targetSessions)
+        _CopyTarget(
+          session: session,
+          title:
+              '计划 · ${session.exercises.map((exercise) => exercise.name).join(' · ')}',
+        ),
+    ];
+  }
+
+  PlanSession? _linkedSession(TrainingPlan? plan, String sessionId) {
+    for (final session in plan?.sessions ?? const <PlanSession>[]) {
+      if (session.id == sessionId) return session;
+    }
+    return null;
+  }
+}
+
+enum _CopyAction { overwrite, addAnother, cancel }
+
+class _CopyTarget {
+  const _CopyTarget({this.workout, this.session, this.title = ''});
+
+  final WorkoutLog? workout;
+  final PlanSession? session;
+  final String title;
+
+  String get displayTitle => title.isNotEmpty
+      ? title
+      : workout == null
+      ? '计划训练'
+      : '${workout!.title} · '
+            '${workout!.exercises.map((exercise) => exercise.name).join(' · ')}';
 }
 
 class _JournalDetailView extends StatelessWidget {
@@ -44,11 +332,15 @@ class _JournalDetailView extends StatelessWidget {
     required this.date,
     required this.workout,
     required this.session,
+    required this.onEdit,
+    required this.onCopy,
   });
 
   final DateTime date;
   final WorkoutLog? workout;
   final PlanSession? session;
+  final VoidCallback onEdit;
+  final VoidCallback onCopy;
 
   @override
   Widget build(BuildContext context) {
@@ -58,10 +350,35 @@ class _JournalDetailView extends StatelessWidget {
       appBar: AppBar(
         leading: const BackButton(),
         title: Text(DateFormat('yyyy年M月d日').format(date)),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: Icon(Icons.more_horiz),
+        actions: [
+          PopupMenuButton<_JournalAction>(
+            tooltip: '训练日操作',
+            onSelected: (action) {
+              switch (action) {
+                case _JournalAction.edit:
+                  onEdit();
+                case _JournalAction.copy:
+                  onCopy();
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: _JournalAction.edit,
+                child: ListTile(
+                  leading: Icon(Icons.edit_outlined),
+                  title: Text('编辑'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem(
+                value: _JournalAction.copy,
+                child: ListTile(
+                  leading: Icon(Icons.copy_outlined),
+                  title: Text('复制到某日'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -99,24 +416,11 @@ class _JournalDetailView extends StatelessWidget {
                 ],
               ],
             ),
-      bottomNavigationBar: value == null
-          ? null
-          : SafeArea(
-              top: false,
-              minimum: const EdgeInsets.fromLTRB(18, 8, 18, 14),
-              child: FilledButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => WorkoutCorrectionPage(workout: value),
-                  ),
-                ),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('编辑训练记录'),
-              ),
-            ),
     );
   }
 }
+
+enum _JournalAction { edit, copy }
 
 class _SummaryHeader extends StatelessWidget {
   const _SummaryHeader({required this.workout});

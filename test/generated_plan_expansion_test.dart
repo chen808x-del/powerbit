@@ -27,11 +27,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('第一周深蹲'), findsOneWidget);
+    expect(find.text('第一周深蹲'), findsNothing);
     expect(find.text('第二周卧推'), findsNothing);
 
     await tester.tap(find.text('第1周'));
     await tester.pumpAndSettle();
+    expect(find.text('第一周深蹲'), findsOneWidget);
+    await tester.tap(find.text('第1周'));
+    await tester.pumpAndSettle();
+    expect(find.text('第一周深蹲'), findsNothing);
     await tester.tap(find.text('第2周'));
     await tester.pumpAndSettle();
     expect(find.text('第二周卧推'), findsOneWidget);

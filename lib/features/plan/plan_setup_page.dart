@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import '../../core/design/load_system.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_gateway.dart';
+import '../ai/ai_task_activity.dart';
+import '../ai/plan_generation_job.dart';
 import '../ai/plan_generation_service.dart';
 import '../profile/profile_repository.dart';
 import '../profile/user_profile.dart';
@@ -43,7 +45,6 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
   PlanDraft _draft = PlanDraft();
   bool _ready = false;
   bool _saving = false;
-  bool _generating = false;
   bool _templateLoading = false;
   bool _templateNeedsCorrection = false;
   String? _templateExplanation;
@@ -96,13 +97,29 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
     if (!_ready) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    final generationJob = ref.watch(planGenerationJobProvider);
+    ref.listen<PlanGenerationJobState>(planGenerationJobProvider, (
+      previous,
+      next,
+    ) {
+      if (next.completedAt == null ||
+          previous?.completedAt == next.completedAt) {
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (next.isCompleted && next.plan != null) {
+          context.pushReplacement('/plan/generated');
+        }
+      });
+    });
 
     return Scaffold(
       appBar: AppBar(
         title: Text(_stepTitles[_step]),
         leading: IconButton(
           tooltip: '返回首页',
-          onPressed: _generating ? null : _goHome,
+          onPressed: _goHome,
           icon: const Icon(Icons.arrow_back),
         ),
       ),
@@ -155,7 +172,7 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
               ),
             ],
           ),
-          if (_generating)
+          if (generationJob.isRunning)
             const Positioned.fill(
               child: ColoredBox(
                 color: Color(0x99000000),
@@ -179,7 +196,7 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
                             ),
                           ),
                           SizedBox(height: 6),
-                          Text('请勿关闭页面'),
+                          Text('可以退出此页面，AI 将在后台继续'),
                         ],
                       ),
                     ),
@@ -204,9 +221,9 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
             Expanded(
               flex: 2,
               child: FilledButton(
-                onPressed: _saving || _generating ? null : _next,
+                onPressed: _saving || generationJob.isRunning ? null : _next,
                 child: Text(
-                  _generating
+                  generationJob.isRunning
                       ? '正在生成…'
                       : _step == _stepTitles.length - 1
                       ? '生成训练计划'
@@ -1186,30 +1203,11 @@ class _PlanSetupPageState extends ConsumerState<PlanSetupPage> {
       _message('个人资料不完整，无法生成计划');
       return;
     }
-    setState(() => _generating = true);
-    try {
-      final plan = await ref
-          .read(planGenerationServiceProvider)
-          .generatePlan(draft: _draft, profile: profile!);
-      ref.read(planRepositoryProvider).saveCandidate(plan);
-      ref.invalidate(candidatePlanProvider);
-      if (mounted) {
-        context.pushReplacement('/plan/generated');
-      }
-    } on Object catch (error) {
-      if (!mounted) return;
-      final message = error is AiRequestException ? error.message : '$error';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('生成失败：$message'),
-          action: SnackBarAction(
-            label: 'AI 设置',
-            onPressed: () => context.push('/profile/ai'),
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _generating = false);
+    final started = ref
+        .read(planGenerationJobProvider.notifier)
+        .start(draft: _draft, profile: profile!);
+    if (!started && mounted) {
+      showAiTaskBusyMessage(context);
     }
   }
 

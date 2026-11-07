@@ -6,11 +6,11 @@ import '../../core/design/load_system.dart';
 import '../../core/documents/document_import_service.dart';
 import '../../core/storage/file_picker_service.dart';
 import '../../core/theme/app_theme.dart';
-import '../ai/ai_gateway.dart';
+import '../ai/ai_task_activity.dart';
 import '../ai/clarification_dialogs.dart';
 import '../ai/clarification_models.dart';
 import '../ai/clarification_repository.dart';
-import '../ai/clarification_service.dart';
+import '../ai/template_parse_job.dart';
 import 'custom_template.dart';
 import 'custom_template_repository.dart';
 
@@ -29,8 +29,8 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
   ClarificationSession _session = const ClarificationSession();
   ClarificationSummary? _summary;
   String? _error;
-  bool _loading = false;
   bool _ready = false;
+  DateTime? _consumedJobAt;
 
   @override
   void initState() {
@@ -48,6 +48,19 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
 
   @override
   Widget build(BuildContext context) {
+    final parseJob = ref.watch(templateParseJobProvider);
+    ref.listen<TemplateParseJobState>(templateParseJobProvider, (
+      previous,
+      next,
+    ) {
+      if (next.completedAt != null &&
+          previous?.completedAt != next.completedAt) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _consumeTemplateJob(next);
+        });
+      }
+    });
+    final loading = parseJob.isRunning;
     return Scaffold(
       appBar: AppBar(title: const Text('导入自定义模板')),
       body: !_ready
@@ -83,7 +96,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: _loading ? null : _pickImages,
+                        onPressed: loading ? null : _pickImages,
                         icon: const Icon(Icons.photo_library_outlined),
                         label: const Text('从图片导入'),
                       ),
@@ -91,7 +104,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: _loading ? null : _pickFiles,
+                        onPressed: loading ? null : _pickFiles,
                         icon: const Icon(Icons.folder_open_outlined),
                         label: const Text('从文件导入'),
                       ),
@@ -126,13 +139,18 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
                 ],
                 const SizedBox(height: 18),
                 FilledButton.icon(
-                  onPressed: _loading ? null : _primaryAction,
+                  onPressed: loading ? null : _primaryAction,
                   icon: Icon(_primaryIcon),
                   label: Text(_primaryLabel),
                 ),
-                if (_loading) ...[
+                if (loading) ...[
                   const SizedBox(height: 14),
                   const LinearProgressIndicator(),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'AI 正在后台解析，你可以先返回其他页面，完成后会提示你。',
+                    style: TextStyle(color: AppColors.steel),
+                  ),
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 14),
@@ -210,7 +228,14 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
       );
       _summary = _parseSummary(payload['summary']);
     }
-    if (mounted) setState(() => _ready = true);
+    if (mounted) {
+      setState(() => _ready = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _consumeTemplateJob(ref.read(templateParseJobProvider));
+        }
+      });
+    }
   }
 
   void _saveDraft() {
@@ -349,37 +374,19 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
   }
 
   Future<void> _requestQuestions({String correction = ''}) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final round = await ref
-          .read(aiClarificationServiceProvider)
-          .askTemplateQuestions(
-            name: _name.text.trim(),
-            description: _description.text.trim(),
-            content: _combinedText,
-            imagePaths: _imagePaths,
-            session: _session,
-            correction: correction,
-          );
-      if (!mounted) return;
-      if (round.questions.isEmpty) {
-        await _summarize();
-        return;
-      }
-      final roundIndex = _session.rounds.length;
-      setState(() {
-        _session = _session.addRound(round);
-        _summary = null;
-      });
-      _saveDraft();
-      await _askQuestions(roundIndex, 0);
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = _message(error));
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    setState(() => _error = null);
+    final started = ref
+        .read(templateParseJobProvider.notifier)
+        .askQuestions(
+          name: _name.text.trim(),
+          description: _description.text.trim(),
+          content: _combinedText,
+          imagePaths: _imagePaths,
+          session: _session,
+          correction: correction,
+        );
+    if (!started && mounted) {
+      showAiTaskBusyMessage(context);
     }
   }
 
@@ -419,31 +426,68 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
 
   Future<void> _summarize() async {
     if (!_validateInput()) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final summary = await ref
-          .read(aiClarificationServiceProvider)
-          .summarizeTemplate(
-            name: _name.text.trim(),
-            description: _description.text.trim(),
-            content: _combinedText,
-            imagePaths: _imagePaths,
-            session: _session,
-          );
-      if (!mounted) return;
-      setState(() {
-        _summary = summary;
-        _session = _session.withSummary(summary);
-      });
-      _saveDraft();
-      await _reviewSummary();
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = _message(error));
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    setState(() => _error = null);
+    final started = ref
+        .read(templateParseJobProvider.notifier)
+        .summarize(
+          name: _name.text.trim(),
+          description: _description.text.trim(),
+          content: _combinedText,
+          imagePaths: _imagePaths,
+          session: _session,
+        );
+    if (!started && mounted) {
+      showAiTaskBusyMessage(context);
+    }
+  }
+
+  Future<void> _consumeTemplateJob(TemplateParseJobState job) async {
+    if (!_ready ||
+        job.completedAt == null ||
+        _consumedJobAt == job.completedAt ||
+        !job.matches(
+          name: _name.text.trim(),
+          description: _description.text.trim(),
+          content: _combinedText,
+          imagePaths: _imagePaths,
+          session: _session,
+        )) {
+      return;
+    }
+    _consumedJobAt = job.completedAt;
+    if (job.isFailed) {
+      setState(() => _error = job.error ?? 'AI 模板解析失败');
+      ref.read(templateParseJobProvider.notifier).clear();
+      return;
+    }
+    if (!job.isCompleted) return;
+    switch (job.operation) {
+      case TemplateParseOperation.questions:
+        final round = job.round;
+        if (round == null) return;
+        if (round.questions.isEmpty) {
+          ref.read(templateParseJobProvider.notifier).clear();
+          await _summarize();
+          return;
+        }
+        final roundIndex = _session.rounds.length;
+        setState(() {
+          _session = _session.addRound(round);
+          _summary = null;
+        });
+        _saveDraft();
+        await _askQuestions(roundIndex, 0);
+      case TemplateParseOperation.summary:
+        final summary = job.summary;
+        if (summary == null) return;
+        setState(() {
+          _summary = summary;
+          _session = _session.withSummary(summary);
+        });
+        _saveDraft();
+        await _reviewSummary();
+      case null:
+        return;
     }
   }
 
@@ -527,10 +571,6 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
     for (final file in _files)
       if (file.isImage) file.path,
   ];
-
-  String _message(Object error) {
-    return error is AiRequestException ? error.message : '$error';
-  }
 
   Future<void> _confirmParse() async {
     final now = DateTime.now().toUtc();

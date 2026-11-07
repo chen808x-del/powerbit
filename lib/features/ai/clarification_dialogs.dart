@@ -393,19 +393,18 @@ Future<bool> showPlanRevisionDiffDialog(
   required TrainingPlan before,
   required TrainingPlan after,
   required ClarificationSummary summary,
-  required Set<String> changedSessionIds,
 }) async {
   final beforeById = {
     for (final session in before.sessions) session.id: session,
   };
   final afterById = {for (final session in after.sessions) session.id: session};
+  final sessionIds = {...beforeById.keys, ...afterById.keys};
   return await Navigator.of(context).push<bool>(
         MaterialPageRoute(
           builder: (context) => _PlanRevisionDiffPage(
             summary: summary,
-            changedSessionIds: changedSessionIds,
             sessionPairs: [
-              for (final sessionId in changedSessionIds)
+              for (final sessionId in sessionIds)
                 (beforeById[sessionId], afterById[sessionId]),
             ],
           ),
@@ -586,25 +585,33 @@ class _SummarySection extends StatelessWidget {
   }
 }
 
-class _PlanRevisionDiffPage extends StatelessWidget {
+class _PlanRevisionDiffPage extends StatefulWidget {
   const _PlanRevisionDiffPage({
     required this.summary,
-    required this.changedSessionIds,
     required this.sessionPairs,
   });
 
   final ClarificationSummary summary;
-  final Set<String> changedSessionIds;
   final List<(PlanSession?, PlanSession?)> sessionPairs;
 
   @override
+  State<_PlanRevisionDiffPage> createState() => _PlanRevisionDiffPageState();
+}
+
+class _PlanRevisionDiffPageState extends State<_PlanRevisionDiffPage> {
+  final Set<int> _expandedWeeks = {};
+
+  @override
   Widget build(BuildContext context) {
-    final changedExerciseCount = sessionPairs.fold<int>(
+    final changedSessions = widget.sessionPairs
+        .where((pair) => _sessionHasChanges(pair.$1, pair.$2))
+        .toList();
+    final changedExerciseCount = changedSessions.fold<int>(
       0,
       (total, pair) => total + _changedExercises(pair.$1, pair.$2).length,
     );
     final weeks = <int, List<(PlanSession?, PlanSession?)>>{};
-    for (final pair in sessionPairs) {
+    for (final pair in widget.sessionPairs) {
       final week = (pair.$2 ?? pair.$1)?.week ?? 0;
       weeks.putIfAbsent(week, () => []).add(pair);
     }
@@ -631,7 +638,7 @@ class _PlanRevisionDiffPage extends StatelessWidget {
                 const LoadPill(label: '日程保持不变', color: AppColors.plateGreen),
                 const SizedBox(height: 14),
                 Text(
-                  summary.goal.isEmpty ? '计划修改摘要' : summary.goal,
+                  widget.summary.goal.isEmpty ? '计划修改摘要' : widget.summary.goal,
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w900,
@@ -641,7 +648,7 @@ class _PlanRevisionDiffPage extends StatelessWidget {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    _Metric(value: '${changedSessionIds.length}', label: '训练日'),
+                    _Metric(value: '${changedSessions.length}', label: '训练日'),
                     const SizedBox(width: 28),
                     _Metric(value: '$changedExerciseCount', label: '动作'),
                   ],
@@ -649,20 +656,20 @@ class _PlanRevisionDiffPage extends StatelessWidget {
               ],
             ),
           ),
-          if (summary.changes.isNotEmpty) ...[
+          if (widget.summary.changes.isNotEmpty) ...[
             const SizedBox(height: 14),
             _SummarySection(
               title: '修改内容',
               accent: AppColors.plateBlue,
-              items: summary.changes,
+              items: widget.summary.changes,
             ),
           ],
-          if (summary.risks.isNotEmpty) ...[
+          if (widget.summary.risks.isNotEmpty) ...[
             const SizedBox(height: 12),
             _SummarySection(
               title: '影响与注意',
               accent: AppColors.loadingYellow,
-              items: summary.risks,
+              items: widget.summary.risks,
             ),
           ],
           const SizedBox(height: 18),
@@ -672,7 +679,16 @@ class _PlanRevisionDiffPage extends StatelessWidget {
             _WeekDiffCard(
               week: sortedWeeks[index],
               pairs: weeks[sortedWeeks[index]]!,
-              initiallyExpanded: index == 0,
+              expanded: _expandedWeeks.contains(sortedWeeks[index]),
+              onExpansionChanged: (expanded) {
+                setState(() {
+                  if (expanded) {
+                    _expandedWeeks.add(sortedWeeks[index]);
+                  } else {
+                    _expandedWeeks.remove(sortedWeeks[index]);
+                  }
+                });
+              },
             ),
         ],
       ),
@@ -706,37 +722,61 @@ class _WeekDiffCard extends StatelessWidget {
   const _WeekDiffCard({
     required this.week,
     required this.pairs,
-    required this.initiallyExpanded,
+    required this.expanded,
+    required this.onExpansionChanged,
   });
 
   final int week;
   final List<(PlanSession?, PlanSession?)> pairs;
-  final bool initiallyExpanded;
+  final bool expanded;
+  final ValueChanged<bool> onExpansionChanged;
 
   @override
   Widget build(BuildContext context) {
-    final actionCount = pairs.fold<int>(
+    final changedPairs = pairs
+        .where((pair) => _sessionHasChanges(pair.$1, pair.$2))
+        .toList();
+    final actionCount = changedPairs.fold<int>(
       0,
       (total, pair) => total + _changedExercises(pair.$1, pair.$2).length,
     );
     return Card(
+      key: ValueKey('plan-diff-week-$week'),
       margin: const EdgeInsets.only(bottom: 10),
       child: ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
+        initiallyExpanded: expanded,
         maintainState: true,
+        onExpansionChanged: onExpansionChanged,
         tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         title: Text(
           '第$week周',
           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
         ),
-        subtitle: Text('${pairs.length} 个训练日 · $actionCount 个动作变化'),
-        children: [
-          for (var index = 0; index < pairs.length; index++) ...[
-            if (index > 0) const Divider(height: 24),
-            _SessionDiff(before: pairs[index].$1, after: pairs[index].$2),
-          ],
-        ],
+        subtitle: Text(
+          changedPairs.isEmpty
+              ? '无计划变化'
+              : '${changedPairs.length} 个训练日 · $actionCount 个动作变化',
+        ),
+        children: changedPairs.isEmpty
+            ? const [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('本周计划无改变'),
+                  ),
+                ),
+              ]
+            : [
+                for (var index = 0; index < changedPairs.length; index++) ...[
+                  if (index > 0) const Divider(height: 24),
+                  _SessionDiff(
+                    before: changedPairs[index].$1,
+                    after: changedPairs[index].$2,
+                  ),
+                ],
+              ],
       ),
     );
   }
@@ -932,8 +972,38 @@ List<_ExerciseChange> _changedExercises(
   final names = {...beforeMap.keys, ...afterMap.keys};
   return [
     for (final name in names)
-      if (beforeMap[name]?.toJson().toString() !=
-          afterMap[name]?.toJson().toString())
+      if (!_sameExerciseSets(beforeMap[name], afterMap[name]))
         _ExerciseChange(before: beforeMap[name], after: afterMap[name]),
   ];
+}
+
+bool _sameExerciseSets(PlanExercise? before, PlanExercise? after) {
+  if (before == null || after == null) return false;
+  if (before.sets.length != after.sets.length) return false;
+  for (var index = 0; index < before.sets.length; index++) {
+    final left = before.sets[index];
+    final right = after.sets[index];
+    if (left.weightKg != right.weightKg ||
+        left.reps != right.reps ||
+        left.rpe != right.rpe) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _sessionHasChanges(PlanSession? before, PlanSession? after) {
+  if (before == null || after == null) return true;
+  if (before.week != after.week ||
+      before.date.year != after.date.year ||
+      before.date.month != after.date.month ||
+      before.date.day != after.date.day ||
+      before.phase != after.phase ||
+      before.isDeload != after.isDeload ||
+      before.isLocked != after.isLocked ||
+      before.isSkipped != after.isSkipped ||
+      before.isMakeupPending != after.isMakeupPending) {
+    return true;
+  }
+  return _changedExercises(before, after).isNotEmpty;
 }

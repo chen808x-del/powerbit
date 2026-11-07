@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../plan/plan_models.dart';
 import '../plan/training_plan.dart';
 import 'ai_gateway.dart';
+import 'ai_task_activity.dart';
 import 'clarification_models.dart';
 import 'clarification_repository.dart';
 import 'clarification_service.dart';
@@ -111,14 +114,22 @@ class PlanRevisionJobController extends Notifier<PlanRevisionJobState> {
         : PlanRevisionJobState.fromJson(payload);
   }
 
-  Future<void> start({
+  bool start({
     required TrainingPlan plan,
     required PlanDraft draft,
     required String request,
     required ClarificationSession session,
     required ClarificationSummary summary,
-  }) async {
-    if (state.isRunning) return;
+  }) {
+    if (state.isRunning) return false;
+    final activity = ref.read(aiTaskActivityProvider.notifier);
+    if (!activity.begin(
+      kind: AiTaskKind.planRevision,
+      title: 'AI 修改训练计划',
+      route: '/plan',
+    )) {
+      return false;
+    }
     final started = PlanRevisionJobState(
       status: PlanRevisionJobStatus.running,
       candidatePlanId: plan.id,
@@ -128,6 +139,27 @@ class PlanRevisionJobController extends Notifier<PlanRevisionJobState> {
     );
     state = started;
     _persist(started);
+    unawaited(
+      _run(
+        started: started,
+        plan: plan,
+        draft: draft,
+        request: request,
+        session: session,
+        summary: summary,
+      ),
+    );
+    return true;
+  }
+
+  Future<void> _run({
+    required PlanRevisionJobState started,
+    required TrainingPlan plan,
+    required PlanDraft draft,
+    required String request,
+    required ClarificationSession session,
+    required ClarificationSummary summary,
+  }) async {
     try {
       final result = await ref
           .read(aiClarificationServiceProvider)
@@ -151,19 +183,24 @@ class PlanRevisionJobController extends Notifier<PlanRevisionJobState> {
       );
       state = completed;
       _persist(completed);
+      ref
+          .read(aiTaskActivityProvider.notifier)
+          .complete(message: 'AI 计划修改已完成', route: '/plan');
     } on Object catch (error) {
       if (state.startedAt != started.startedAt) return;
+      final message = error is AiRequestException ? error.message : '$error';
       final failed = PlanRevisionJobState(
         status: PlanRevisionJobStatus.failed,
         candidatePlanId: plan.id,
         request: request,
         summary: summary,
-        error: error is AiRequestException ? error.message : '$error',
+        error: message,
         startedAt: started.startedAt,
         completedAt: DateTime.now().toUtc(),
       );
       state = failed;
       _persist(failed);
+      ref.read(aiTaskActivityProvider.notifier).fail(message, route: '/plan');
     }
   }
 

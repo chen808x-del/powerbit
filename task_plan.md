@@ -1,10 +1,10 @@
 # Task Plan: Fix Android picker crash and redesign review screens
 
 ## Goal
-Fix the Android 15 image picker crash, make workout values precisely aligned, and replace the long clarification/diff dialogs with structured full-screen review experiences.
+Make workout metrics visually aligned, keep plan-week expansion stable, support resumable AI work, and add journal editing and copy-to-date actions.
 
 ## Next Step
-No implementation work remains. The new 1.2.2 packages are ready for user smoke testing.
+Run final verification and deliver the 1.2.3 packages for user smoke testing.
 
 ## Current Phase
 Phase 22
@@ -140,6 +140,37 @@ Phase 22
 - [x] Run formatting, analysis and the full test suite
 - [x] Build and verify Android and Windows packages
 - [x] Verify installer upgrade and local data preservation
+- **Status:** complete
+
+### Phase 23: Visual Metric Alignment
+- [x] Rework kg, reps and RPE into visually equal columns
+- [x] Verify rendered alignment at phone and desktop widths
+- **Status:** complete
+
+### Phase 24: Stable Plan Expansion And Filtered Diffs
+- [x] Default all plan weeks to collapsed
+- [x] Keep expansion state stable while scrolling
+- [x] Show changed exercises only and explicit empty-week feedback
+- **Status:** complete
+
+### Phase 25: Unified Background AI Work
+- [x] Support background plan generation and template parsing
+- [x] Keep plan revisions on the shared background task mechanism
+- [x] Allow only one active AI task at a time with the confirmed message
+- [x] Add completion, failure and resume notifications
+- **Status:** complete
+
+### Phase 26: Journal Action Menu And Copy
+- [x] Add edit and copy-to-date actions for completed and planned days
+- [x] Remove the duplicate edit-record button
+- [x] Support overwrite, add-another and cancel conflict handling
+- [x] Preserve copied values while resetting completion and excluding review data
+- **Status:** complete
+
+### Phase 27: Verification & Release
+- [x] Add regression tests for every confirmed behavior
+- [x] Run formatting, analysis and the complete test suite
+- [x] Build and verify Android and Windows release artifacts
 - **Status:** complete
 
 ## Decisions Made

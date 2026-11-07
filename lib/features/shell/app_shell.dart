@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../ai/plan_revision_job.dart';
+import '../ai/ai_task_activity.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.location, required this.child});
@@ -34,7 +34,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<PlanRevisionJobState>(planRevisionJobProvider, (previous, next) {
+    ref.listen<AiTaskActivityState>(aiTaskActivityProvider, (previous, next) {
       final finishedAt = next.completedAt;
       if (finishedAt == null || finishedAt == _lastNotified) return;
       if (!next.isCompleted && !next.isFailed) return;
@@ -43,19 +43,34 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (!mounted) return;
         final messenger = ScaffoldMessenger.of(context);
         messenger.hideCurrentSnackBar();
+        final route = next.isFailed && next.kind == AiTaskKind.planGeneration
+            ? '/profile/ai'
+            : next.route;
         if (next.isCompleted) {
           messenger.showSnackBar(
             SnackBar(
-              content: const Text('AI 计划修改已在后台完成'),
-              action: SnackBarAction(
-                label: '查看',
-                onPressed: () => context.go('/plan'),
-              ),
+              content: Text(next.message ?? '${next.title}已完成'),
+              action: route == null
+                  ? null
+                  : SnackBarAction(
+                      label: next.isFailed ? '设置' : '查看',
+                      onPressed: () => context.go(route),
+                    ),
             ),
           );
         } else {
           messenger.showSnackBar(
-            SnackBar(content: Text('后台生成失败：${next.error ?? '请重试'}')),
+            SnackBar(
+              content: Text('AI 任务失败：${next.message ?? '请重试'}'),
+              action: route == null
+                  ? null
+                  : SnackBarAction(
+                      label: next.kind == AiTaskKind.planGeneration
+                          ? '设置'
+                          : '查看',
+                      onPressed: () => context.go(route),
+                    ),
+            ),
           );
         }
       });

@@ -1,4 +1,8 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:powerlifting_tracker/app.dart';
@@ -288,6 +292,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('计划预览'), findsOneWidget);
     expect(find.text('第1周'), findsOneWidget);
+    expect(find.text('深蹲'), findsNothing);
+    await tester.tap(find.text('第1周'));
+    await tester.pumpAndSettle();
     expect(find.text('深蹲'), findsOneWidget);
   });
 
@@ -431,7 +438,8 @@ void main() {
       payload: plan.toJson(),
     );
 
-    await tester.pumpWidget(testApp());
+    final captureKey = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: captureKey, child: testApp()));
     await tester.pumpAndSettle();
     expect(find.text('开始今天训练'), findsOneWidget);
 
@@ -450,6 +458,7 @@ void main() {
 
     await tester.tap(find.text('深蹲'));
     await tester.pumpAndSettle();
+    await _captureWidget(tester, captureKey, 'workout-metrics-390x844.png');
 
     final rpeField = tester.widget<DropdownButton<double>>(
       find
@@ -488,17 +497,20 @@ void main() {
     expect(repsRect.width, closeTo(rpeRect.width, 0.1));
     expect(weightRect.top, repsRect.top);
     expect(repsRect.top, rpeRect.top);
-    expect(tester.widget<SizedBox>(weightField).child, isA<Column>());
-    expect(tester.widget<SizedBox>(repsField).child, isA<Column>());
-    expect(tester.widget<SizedBox>(rpeFieldSurface).child, isA<Column>());
+    expect(tester.widget<SizedBox>(weightField).child, isA<Container>());
+    expect(tester.widget<SizedBox>(repsField).child, isA<Container>());
+    expect(tester.widget<SizedBox>(rpeFieldSurface).child, isA<Container>());
 
     final metricLabels = [
       find.descendant(of: weightField, matching: find.text('kg')),
       find.descendant(of: repsField, matching: find.text('次')),
       find.descendant(of: rpeFieldSurface, matching: find.text('RPE')),
     ];
-    for (final label in metricLabels) {
-      expect(tester.getTopLeft(label).dy, weightRect.top + 5);
+    for (var index = 0; index < metricLabels.length; index++) {
+      final labelRect = tester.getRect(metricLabels[index]);
+      final fieldRect = [weightRect, repsRect, rpeRect][index];
+      expect(labelRect.center.dx, closeTo(fieldRect.center.dx, 0.1));
+      expect(labelRect.top, closeTo(weightRect.top + 6, 0.1));
     }
     final valueTops = [
       find.byKey(const ValueKey('weight-value-0')),
@@ -507,6 +519,10 @@ void main() {
     ].map((finder) => tester.getRect(finder)).toList();
     expect(valueTops.map((rect) => rect.top).toSet(), hasLength(1));
     expect(valueTops.every((rect) => rect.height == 34), isTrue);
+    for (var index = 0; index < valueTops.length; index++) {
+      final fieldRect = [weightRect, repsRect, rpeRect][index];
+      expect(valueTops[index].center.dx, closeTo(fieldRect.center.dx, 0.1));
+    }
 
     await tester.tap(find.byKey(const ValueKey('weight-input-0')));
     await tester.enterText(find.byKey(const ValueKey('weight-input-0')), '105');
@@ -542,6 +558,11 @@ void main() {
           .widget<Material>(find.byKey(const ValueKey('rest-timer-surface')))
           .color,
       AppColors.surface,
+    );
+    await _captureWidget(
+      tester,
+      captureKey,
+      'workout-metrics-completed-390x844.png',
     );
 
     await tester.tap(find.byIcon(Icons.pause));
@@ -584,6 +605,23 @@ void main() {
     final completed = database.getRecord('workout_today-session')!;
     expect(completed.payload['status'], 'completed');
     expect(completed.payload['feeling'], 'medium');
+  });
+}
+
+Future<void> _captureWidget(
+  WidgetTester tester,
+  GlobalKey key,
+  String name,
+) async {
+  await tester.runAsync(() async {
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    final directory = Directory('build/test-artifacts');
+    await directory.create(recursive: true);
+    await File('${directory.path}${Platform.pathSeparator}$name')
+        .writeAsBytes(data!.buffer.asUint8List());
   });
 }
 

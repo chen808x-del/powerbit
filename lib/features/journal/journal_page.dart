@@ -104,20 +104,66 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
             month: _month,
             workouts: items,
             plan: plan.value,
-            onDayTap: (date, workout) {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) =>
-                      JournalDetailPage(date: date, workoutId: workout?.id),
-                ),
-              );
-            },
+            onDayTap: (date, workouts) => _openDay(context, date, workouts),
           ),
           const SizedBox(height: 14),
           const _Legend(),
           const SizedBox(height: 22),
           _RecentWorkouts(workouts: items),
         ],
+      ),
+    );
+  }
+
+  Future<void> _openDay(
+    BuildContext context,
+    DateTime date,
+    List<WorkoutLog> workouts,
+  ) async {
+    WorkoutLog? selected;
+    if (workouts.length > 1) {
+      selected = await showModalBottomSheet<WorkoutLog>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(18),
+                child: Text(
+                  '选择要查看的训练',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+              for (final workout in workouts)
+                ListTile(
+                  leading: Icon(
+                    workout.status == WorkoutStatus.completed
+                        ? Icons.check_circle_outline
+                        : Icons.timelapse,
+                  ),
+                  title: Text(workout.title),
+                  subtitle: Text(
+                    workout.exercises
+                        .map((exercise) => exercise.name)
+                        .join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.pop(context, workout),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (!context.mounted) return;
+    } else if (workouts.isNotEmpty) {
+      selected = workouts.single;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) =>
+            JournalDetailPage(date: date, workoutId: selected?.id),
       ),
     );
   }
@@ -184,16 +230,17 @@ class _MonthCalendar extends StatelessWidget {
   final DateTime month;
   final List<WorkoutLog> workouts;
   final TrainingPlan? plan;
-  final void Function(DateTime date, WorkoutLog? workout) onDayTap;
+  final void Function(DateTime date, List<WorkoutLog> workouts) onDayTap;
 
   @override
   Widget build(BuildContext context) {
     final first = DateTime(month.year, month.month, 1);
     final days = DateUtils.getDaysInMonth(month.year, month.month);
     final leading = first.weekday - 1;
-    final workoutByDate = {
-      for (final workout in workouts) _dateKey(workout.date): workout,
-    };
+    final workoutsByDate = <String, List<WorkoutLog>>{};
+    for (final workout in workouts) {
+      workoutsByDate.putIfAbsent(_dateKey(workout.date), () => []).add(workout);
+    }
     final sessions = {
       for (final session in plan?.sessions ?? const <PlanSession>[])
         _dateKey(session.date): session,
@@ -233,14 +280,21 @@ class _MonthCalendar extends StatelessWidget {
             if (index < leading) return const SizedBox.shrink();
             final day = index - leading + 1;
             final date = DateTime(month.year, month.month, day);
-            final workout = workoutByDate[_dateKey(date)];
+            final dayWorkouts =
+                workoutsByDate[_dateKey(date)] ?? const <WorkoutLog>[];
+            final workout = dayWorkouts.isEmpty
+                ? null
+                : dayWorkouts.firstWhere(
+                    (item) => item.status == WorkoutStatus.completed,
+                    orElse: () => dayWorkouts.last,
+                  );
             final session = sessions[_dateKey(date)];
             final isToday = DateUtils.isSameDay(date, DateTime.now());
             return InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: workout == null && session == null
                   ? null
-                  : () => onDayTap(date, workout),
+                  : () => onDayTap(date, dayWorkouts),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
                 child: Column(
@@ -259,6 +313,7 @@ class _MonthCalendar extends StatelessWidget {
                         workout: workout,
                         session: session,
                         date: date,
+                        workoutCount: dayWorkouts.length,
                       ),
                   ],
                 ),
@@ -276,11 +331,13 @@ class _DayStatus extends StatelessWidget {
     required this.workout,
     required this.session,
     required this.date,
+    required this.workoutCount,
   });
 
   final WorkoutLog? workout;
   final PlanSession? session;
   final DateTime date;
+  final int workoutCount;
 
   @override
   Widget build(BuildContext context) {
@@ -320,7 +377,11 @@ class _DayStatus extends StatelessWidget {
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
-                inProgress ? '进行中' : '${volume!.round()}',
+                workoutCount > 1
+                    ? '$workoutCount练'
+                    : inProgress
+                    ? '进行中'
+                    : '${volume!.round()}',
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 style: const TextStyle(
