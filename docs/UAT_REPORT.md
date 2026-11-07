@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-06
-- Version: 1.0.4
-- Build: 5
+- Version: 1.0.5
+- Build: 6
 
 ## Automated verification
 
@@ -37,6 +37,9 @@
 - Generated plan remains available as a draft after leaving the confirmation screen.
 - Multiple plans remain stored while only one plan is active.
 - Switching plans supports a chosen starting week and starting date.
+- Workout overview uses exercise cards, set-progress dots and a running timer.
+- Workout detail supports set menus, exercise settings and a rest countdown.
+- Minimizing a workout returns home while preserving elapsed training state.
 - Dialog cancel and confirm actions use equal large touch targets.
 - Workout RPE uses 5.0-10.0 in 0.5 steps.
 - Completed and skipped sets can be returned to pending.
@@ -66,8 +69,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.4.apk`
-- `dist/PowerliftingTracker-Setup-1.0.4.exe`
+- `dist/powerlifting-assistant-1.0.5.apk`
+- `dist/PowerliftingTracker-Setup-1.0.5.exe`
 
 ## Build commands
 

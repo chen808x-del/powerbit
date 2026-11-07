@@ -409,6 +409,8 @@ void main() {
     await tester.tap(find.text('开始今天训练'));
     await tester.pumpAndSettle();
     expect(find.text('深蹲'), findsOneWidget);
+    await tester.tap(find.text('深蹲'));
+    await tester.pumpAndSettle();
 
     final rpeField = tester.widget<DropdownButton<double>>(
       find
@@ -420,27 +422,39 @@ void main() {
     expect(rpeField.items!.last.value, 10);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
 
     final record = database.getRecord('workout_today-session');
     expect(record, isNotNull);
     expect(record!.payload['exercises'], isA<List>());
 
-    expect(find.text('已完成'), findsOneWidget);
-    await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(FilledButton, '完成'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(OutlinedButton, '跳过'));
+    await tester.tap(find.byIcon(Icons.more_horiz));
     await tester.pumpAndSettle();
-    expect(find.text('已跳过'), findsOneWidget);
-    await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
+    await tester.tap(find.text('跳过本组'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    expect(find.byIcon(Icons.undo), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.undo));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, '完成训练'));
+    await tester.tap(find.text('最小化'));
+    await tester.pumpAndSettle();
+    expect(find.text('训练进行中'), findsOneWidget);
+    await tester.tap(find.text('返回训练'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深蹲'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('结束训练'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('中等'));
     await tester.pumpAndSettle();

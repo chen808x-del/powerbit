@@ -22,6 +22,7 @@ class PerformedSet {
     this.actualRpe,
     this.status = SetStatus.pending,
     this.wasAdded = false,
+    this.note = '',
   });
 
   final PlannedSet planned;
@@ -30,6 +31,7 @@ class PerformedSet {
   final double? actualRpe;
   final SetStatus status;
   final bool wasAdded;
+  final String note;
 
   PerformedSet copyWith({
     PlannedSet? planned,
@@ -38,6 +40,7 @@ class PerformedSet {
     double? actualRpe,
     SetStatus? status,
     bool? wasAdded,
+    String? note,
   }) {
     return PerformedSet(
       planned: planned ?? this.planned,
@@ -46,6 +49,7 @@ class PerformedSet {
       actualRpe: actualRpe ?? this.actualRpe,
       status: status ?? this.status,
       wasAdded: wasAdded ?? this.wasAdded,
+      note: note ?? this.note,
     );
   }
 
@@ -56,6 +60,7 @@ class PerformedSet {
     'actualRpe': actualRpe,
     'status': status.name,
     'wasAdded': wasAdded,
+    'note': note,
   };
 
   factory PerformedSet.fromJson(Map<String, dynamic> json) {
@@ -66,6 +71,7 @@ class PerformedSet {
       actualRpe: (json['actualRpe'] as num?)?.toDouble(),
       status: SetStatus.values.byName(json['status'] as String),
       wasAdded: json['wasAdded'] as bool? ?? false,
+      note: json['note'] as String? ?? '',
     );
   }
 }
@@ -78,6 +84,7 @@ class PerformedExercise {
     required this.sets,
     this.planned = true,
     this.notes = '',
+    this.restSeconds = 180,
   });
 
   final String id;
@@ -86,11 +93,13 @@ class PerformedExercise {
   final List<PerformedSet> sets;
   final bool planned;
   final String notes;
+  final int restSeconds;
 
   PerformedExercise copyWith({
     String? name,
     List<PerformedSet>? sets,
     String? notes,
+    int? restSeconds,
   }) {
     return PerformedExercise(
       id: id,
@@ -99,6 +108,7 @@ class PerformedExercise {
       sets: sets ?? this.sets,
       planned: planned,
       notes: notes ?? this.notes,
+      restSeconds: restSeconds ?? this.restSeconds,
     );
   }
 
@@ -109,6 +119,7 @@ class PerformedExercise {
     'sets': sets.map((item) => item.toJson()).toList(),
     'planned': planned,
     'notes': notes,
+    'restSeconds': restSeconds,
   };
 
   factory PerformedExercise.fromJson(Map<String, dynamic> json) {
@@ -121,6 +132,7 @@ class PerformedExercise {
           .toList(),
       planned: json['planned'] as bool? ?? true,
       notes: json['notes'] as String? ?? '',
+      restSeconds: (json['restSeconds'] as num?)?.toInt() ?? 180,
     );
   }
 }
@@ -134,6 +146,7 @@ class WorkoutLog {
     required this.status,
     required this.startedAt,
     required this.exercises,
+    this.title = '力量举训练',
     this.completedAt,
     this.feeling,
     this.comment,
@@ -148,12 +161,14 @@ class WorkoutLog {
   final DateTime startedAt;
   final DateTime? completedAt;
   final List<PerformedExercise> exercises;
+  final String title;
   final WorkoutFeeling? feeling;
   final String? comment;
   final DateTime? updatedAt;
 
   factory WorkoutLog.fromPlanSession({
     required String planId,
+    required String planName,
     required PlanSession session,
   }) {
     return WorkoutLog(
@@ -161,6 +176,7 @@ class WorkoutLog {
       planId: planId,
       sessionId: session.id,
       date: session.date,
+      title: planName,
       status: WorkoutStatus.inProgress,
       startedAt: DateTime.now().toUtc(),
       exercises: [
@@ -183,6 +199,7 @@ class WorkoutLog {
     WorkoutFeeling? feeling,
     String? comment,
     DateTime? updatedAt,
+    String? title,
   }) {
     return WorkoutLog(
       id: id,
@@ -193,6 +210,7 @@ class WorkoutLog {
       startedAt: startedAt,
       completedAt: completedAt ?? this.completedAt,
       exercises: exercises ?? this.exercises,
+      title: title ?? this.title,
       feeling: feeling ?? this.feeling,
       comment: comment ?? this.comment,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -208,6 +226,7 @@ class WorkoutLog {
     'startedAt': startedAt.toIso8601String(),
     'completedAt': completedAt?.toIso8601String(),
     'exercises': exercises.map((item) => item.toJson()).toList(),
+    'title': title,
     'feeling': feeling?.name,
     'comment': comment,
     'updatedAt': updatedAt?.toIso8601String(),
@@ -229,6 +248,7 @@ class WorkoutLog {
             (item) => PerformedExercise.fromJson(item as Map<String, dynamic>),
           )
           .toList(),
+      title: json['title'] as String? ?? '力量举训练',
       feeling: json['feeling'] == null
           ? null
           : WorkoutFeeling.values.byName(json['feeling'] as String),

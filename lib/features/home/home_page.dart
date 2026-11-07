@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -178,12 +180,18 @@ class _TodayCard extends ConsumerWidget {
             onPressed: () => context.go('/plan'),
           );
         }
+        if (value?.status == WorkoutStatus.inProgress) {
+          return _TrainingInProgressCard(
+            workout: value!,
+            onResume: () => context.push('/workout/${todaySession.id}'),
+          );
+        }
         return _CardFrame(
           eyebrow: '今天',
           title: todaySession.exercises.map((item) => item.name).join(' · '),
           description:
               '${todaySession.exercises.length}个动作 · ${todaySession.exercises.fold<int>(0, (sum, item) => sum + item.sets.length)}个正式组',
-          button: value == null ? '开始今天训练' : '继续训练',
+          button: '开始今天训练',
           onPressed: () => context.push('/workout/${todaySession.id}'),
         );
       },
@@ -192,6 +200,106 @@ class _TodayCard extends ConsumerWidget {
 
   DateTime _dateOnly(DateTime value) =>
       DateTime(value.year, value.month, value.day);
+}
+
+class _TrainingInProgressCard extends StatefulWidget {
+  const _TrainingInProgressCard({
+    required this.workout,
+    required this.onResume,
+  });
+
+  final WorkoutLog workout;
+  final VoidCallback onResume;
+
+  @override
+  State<_TrainingInProgressCard> createState() =>
+      _TrainingInProgressCardState();
+}
+
+class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final elapsed = DateTime.now().difference(
+      widget.workout.startedAt.toLocal(),
+    );
+    final completed = widget.workout.exercises
+        .expand((exercise) => exercise.sets)
+        .where((set) => set.status == SetStatus.completed)
+        .length;
+    final total = widget.workout.exercises
+        .expand((exercise) => exercise.sets)
+        .length;
+    return Card(
+      color: const Color(0xFF1677FF),
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '训练进行中',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _formatElapsed(elapsed),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 32,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${widget.workout.title} · $completed/$total 组',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF1677FF),
+              ),
+              onPressed: widget.onResume,
+              child: const Text('返回训练'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatElapsed(Duration duration) {
+    final safe = duration.isNegative ? Duration.zero : duration;
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(safe.inHours)}:${two(safe.inMinutes.remainder(60))}:'
+        '${two(safe.inSeconds.remainder(60))}';
+  }
 }
 
 class _CardFrame extends StatelessWidget {

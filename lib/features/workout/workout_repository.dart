@@ -55,6 +55,7 @@ class WorkoutRepository {
     if (existing != null) return existing;
     final workout = WorkoutLog.fromPlanSession(
       planId: plan.id,
+      planName: plan.name,
       session: session,
     );
     save(workout);
