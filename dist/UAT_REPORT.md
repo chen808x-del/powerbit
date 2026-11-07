@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-06
-- Version: 1.0.5
-- Build: 6
+- Version: 1.0.6
+- Build: 7
 
 ## Automated verification
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Dart formatting | Passed, no changes |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 55 tests |
+| `flutter test` | Passed, 56 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
@@ -40,6 +40,11 @@
 - Workout overview uses exercise cards, set-progress dots and a running timer.
 - Workout detail supports set menus, exercise settings and a rest countdown.
 - Minimizing a workout returns home while preserving elapsed training state.
+- Training time remains stopped until the first completed set, with pause and resume controls.
+- Exercise cards expand and collapse in place.
+- Rest countdown appears only while active with a scaled entry animation.
+- Workout title text is editable only after tapping the edit icon.
+- Opening workout menus dismisses the text-input keyboard.
 - Dialog cancel and confirm actions use equal large touch targets.
 - Workout RPE uses 5.0-10.0 in 0.5 steps.
 - Completed and skipped sets can be returned to pending.
@@ -69,8 +74,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.5.apk`
-- `dist/PowerliftingTracker-Setup-1.0.5.exe`
+- `dist/powerlifting-assistant-1.0.6.apk`
+- `dist/PowerliftingTracker-Setup-1.0.6.exe`
 
 ## Build commands
 

@@ -147,6 +147,8 @@ class WorkoutLog {
     required this.startedAt,
     required this.exercises,
     this.title = '力量举训练',
+    this.elapsedSeconds = 0,
+    this.timerRunningSince,
     this.completedAt,
     this.feeling,
     this.comment,
@@ -162,6 +164,8 @@ class WorkoutLog {
   final DateTime? completedAt;
   final List<PerformedExercise> exercises;
   final String title;
+  final int elapsedSeconds;
+  final DateTime? timerRunningSince;
   final WorkoutFeeling? feeling;
   final String? comment;
   final DateTime? updatedAt;
@@ -200,6 +204,9 @@ class WorkoutLog {
     String? comment,
     DateTime? updatedAt,
     String? title,
+    int? elapsedSeconds,
+    DateTime? timerRunningSince,
+    bool clearTimerRunningSince = false,
   }) {
     return WorkoutLog(
       id: id,
@@ -211,6 +218,10 @@ class WorkoutLog {
       completedAt: completedAt ?? this.completedAt,
       exercises: exercises ?? this.exercises,
       title: title ?? this.title,
+      elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
+      timerRunningSince: clearTimerRunningSince
+          ? null
+          : (timerRunningSince ?? this.timerRunningSince),
       feeling: feeling ?? this.feeling,
       comment: comment ?? this.comment,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -227,6 +238,8 @@ class WorkoutLog {
     'completedAt': completedAt?.toIso8601String(),
     'exercises': exercises.map((item) => item.toJson()).toList(),
     'title': title,
+    'elapsedSeconds': elapsedSeconds,
+    'timerRunningSince': timerRunningSince?.toIso8601String(),
     'feeling': feeling?.name,
     'comment': comment,
     'updatedAt': updatedAt?.toIso8601String(),
@@ -249,6 +262,10 @@ class WorkoutLog {
           )
           .toList(),
       title: json['title'] as String? ?? '力量举训练',
+      elapsedSeconds: (json['elapsedSeconds'] as num?)?.toInt() ?? 0,
+      timerRunningSince: json['timerRunningSince'] == null
+          ? null
+          : DateTime.parse(json['timerRunningSince'] as String),
       feeling: json['feeling'] == null
           ? null
           : WorkoutFeeling.values.byName(json['feeling'] as String),
@@ -257,5 +274,24 @@ class WorkoutLog {
           ? null
           : DateTime.parse(json['updatedAt'] as String),
     );
+  }
+
+  Duration elapsedAt(DateTime now) {
+    final base = Duration(seconds: elapsedSeconds);
+    final runningSince = timerRunningSince;
+    if (runningSince == null) return base;
+    final active = now.toUtc().difference(runningSince.toUtc());
+    return base + (active.isNegative ? Duration.zero : active);
+  }
+
+  WorkoutLog startTimer(DateTime now) {
+    if (timerRunningSince != null) return this;
+    return copyWith(timerRunningSince: now.toUtc());
+  }
+
+  WorkoutLog pauseTimer(DateTime now) {
+    if (timerRunningSince == null) return this;
+    final elapsed = elapsedAt(now).inSeconds;
+    return copyWith(elapsedSeconds: elapsed, clearTimerRunningSince: true);
   }
 }

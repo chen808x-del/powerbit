@@ -409,6 +409,15 @@ void main() {
     await tester.tap(find.text('开始今天训练'));
     await tester.pumpAndSettle();
     expect(find.text('深蹲'), findsOneWidget);
+    expect(find.text('组间休息'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '今日深蹲训练');
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    expect(find.text('今日深蹲训练'), findsOneWidget);
+
     await tester.tap(find.text('深蹲'));
     await tester.pumpAndSettle();
 
@@ -422,14 +431,43 @@ void main() {
     expect(rpeField.items!.last.value, 10);
     expect(tester.takeException(), isNull);
 
+    await tester.tap(find.text('深蹲'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate((widget) => widget is DropdownButton<double>),
+      findsNothing,
+    );
+    await tester.tap(find.text('深蹲'));
+    await tester.pumpAndSettle();
+
+    expect(
+      database.getRecord('workout_today-session')!.payload['timerRunningSince'],
+      isNull,
+    );
+    await tester.tap(find.widgetWithText(TextFormField, 'kg'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'kg'), '105');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tapAt(const Offset(12, 100));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
 
     final record = database.getRecord('workout_today-session');
     expect(record, isNotNull);
     expect(record!.payload['exercises'], isA<List>());
+    expect(record.payload['timerRunningSince'], isNotNull);
+    expect(find.text('组间休息'), findsOneWidget);
 
-    expect(find.byIcon(Icons.check), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.pause));
+    await tester.pumpAndSettle();
+    expect(
+      database.getRecord('workout_today-session')!.payload['timerRunningSince'],
+      isNull,
+    );
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.check), findsOneWidget);

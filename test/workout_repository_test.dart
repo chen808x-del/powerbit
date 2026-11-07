@@ -114,4 +114,44 @@ void main() {
     expect(restored.feeling, WorkoutFeeling.medium);
     expect(restored.comment, '卧推节奏稳定');
   });
+
+  test('training timer can start, pause and resume without losing time', () {
+    final startedAt = DateTime.utc(2026, 11, 7, 8);
+    final workout = WorkoutLog(
+      id: 'timer-workout',
+      planId: 'plan',
+      sessionId: 'session',
+      date: startedAt,
+      status: WorkoutStatus.inProgress,
+      startedAt: startedAt,
+      exercises: const [],
+    );
+
+    expect(
+      workout.elapsedAt(startedAt.add(const Duration(hours: 1))),
+      Duration.zero,
+    );
+    final running = workout.startTimer(
+      startedAt.add(const Duration(minutes: 1)),
+    );
+    expect(
+      running.elapsedAt(startedAt.add(const Duration(minutes: 2))),
+      const Duration(minutes: 1),
+    );
+    final paused = running.pauseTimer(
+      startedAt.add(const Duration(minutes: 3)),
+    );
+    expect(paused.elapsedSeconds, 120);
+    expect(
+      paused.elapsedAt(startedAt.add(const Duration(hours: 1))),
+      const Duration(minutes: 2),
+    );
+    final resumed = paused.startTimer(
+      startedAt.add(const Duration(minutes: 5)),
+    );
+    expect(
+      resumed.elapsedAt(startedAt.add(const Duration(minutes: 6))),
+      const Duration(minutes: 3),
+    );
+  });
 }

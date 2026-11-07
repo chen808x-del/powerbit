@@ -235,9 +235,7 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
 
   @override
   Widget build(BuildContext context) {
-    final elapsed = DateTime.now().difference(
-      widget.workout.startedAt.toLocal(),
-    );
+    final elapsed = widget.workout.elapsedAt(DateTime.now());
     final completed = widget.workout.exercises
         .expand((exercise) => exercise.sets)
         .where((set) => set.status == SetStatus.completed)
@@ -246,7 +244,7 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
         .expand((exercise) => exercise.sets)
         .length;
     return Card(
-      color: const Color(0xFF1677FF),
+      color: AppColors.ember,
       child: Padding(
         padding: const EdgeInsets.all(22),
         child: Row(
@@ -283,7 +281,7 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF1677FF),
+                foregroundColor: AppColors.ember,
               ),
               onPressed: widget.onResume,
               child: const Text('返回训练'),

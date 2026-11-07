@@ -28,7 +28,8 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   final _titleController = TextEditingController();
   String? _error;
   bool _busy = false;
-  int? _selectedExerciseIndex;
+  bool _editingTitle = false;
+  final Set<String> _expandedExerciseIds = {};
   Timer? _elapsedTimer;
   Timer? _restTimer;
   DateTime _clock = DateTime.now();
@@ -98,31 +99,18 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
           SafeArea(
             bottom: false,
             child: _WorkoutHeader(
-              elapsed: _formatElapsed(
-                _clock.difference(_workout!.startedAt.toLocal()),
-              ),
+              elapsed: _formatElapsed(_workout!.elapsedAt(_clock)),
+              timerRunning: _workout!.timerRunningSince != null,
+              editingTitle: _editingTitle,
               titleController: _titleController,
-              onTitleSubmitted: (_) => _save(_workout!),
-              onReturn: () {
-                if (_selectedExerciseIndex != null) {
-                  setState(() => _selectedExerciseIndex = null);
-                } else {
-                  _minimize();
-                }
-              },
+              onToggleTimer: _toggleTrainingTimer,
+              onEditTitle: () => setState(() => _editingTitle = true),
+              onFinishTitle: _finishTitleEditing,
+              onTitleSubmitted: (_) => _finishTitleEditing(),
+              onReturn: _minimize,
             ),
           ),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: _selectedExerciseIndex == null
-                  ? _buildOverview()
-                  : KeyedSubtree(
-                      key: ValueKey(_selectedExerciseIndex),
-                      child: _buildExerciseDetail(_selectedExerciseIndex!),
-                    ),
-            ),
-          ),
+          Expanded(child: _buildOverview()),
           _WorkoutBottomBar(
             onMinimize: _minimize,
             onAddExercise: _busy ? null : _addExercise,
@@ -133,6 +121,20 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
       ),
     );
     return Theme(data: AppTheme.light, child: scaffold);
+  }
+
+  void _toggleTrainingTimer() {
+    final now = DateTime.now();
+    _save(
+      _workout!.timerRunningSince == null
+          ? _workout!.startTimer(now)
+          : _workout!.pauseTimer(now),
+    );
+  }
+
+  void _finishTitleEditing() {
+    _save(_workout!);
+    if (mounted) setState(() => _editingTitle = false);
   }
 
   void _minimize() {
@@ -179,6 +181,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   }
 
   Future<void> _openWorkoutSettings() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final action = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
@@ -214,9 +217,9 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     if (action == 'notes') {
       await _writeWorkoutNotes();
     } else if (action == 'rest') {
-      final exercise = _selectedExerciseIndex == null
-          ? (_workout!.exercises.isEmpty ? null : _workout!.exercises.first)
-          : _workout!.exercises[_selectedExerciseIndex!];
+      final exercise = _workout!.exercises.isEmpty
+          ? null
+          : _workout!.exercises.first;
       _startRestTimer(exercise?.restSeconds ?? 180);
     } else if (action == 'finish') {
       await _requestEnd();
@@ -224,6 +227,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   }
 
   Future<void> _openExerciseMenu(int exerciseIndex) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final exercise = _workout!.exercises[exerciseIndex];
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -352,9 +356,6 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     final item = exercises.removeAt(from);
     exercises.insert(to, item);
     _save(_workout!.copyWith(exercises: exercises));
-    if (_selectedExerciseIndex == from) {
-      setState(() => _selectedExerciseIndex = to);
-    }
   }
 
   Future<void> _deleteExercise(int exerciseIndex) async {
@@ -378,13 +379,11 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     );
     if (confirmed != true || !mounted) return;
     final exercises = [..._workout!.exercises]..removeAt(exerciseIndex);
-    if (_selectedExerciseIndex != null) {
-      setState(() => _selectedExerciseIndex = null);
-    }
     _save(_workout!.copyWith(exercises: exercises));
   }
 
   Future<void> _openSetMenu(int exerciseIndex, int setIndex) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final set = _workout!.exercises[exerciseIndex].sets[setIndex];
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -592,13 +591,6 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     setState(() => _restRemainingSeconds = 0);
   }
 
-  String _exerciseSummary(PerformedExercise exercise) {
-    final completed = exercise.sets
-        .where((set) => set.status == SetStatus.completed)
-        .length;
-    return '$completed / ${exercise.sets.length} 组已完成';
-  }
-
   Widget _buildOverview() {
     final completed = _workout!.exercises
         .expand((exercise) => exercise.sets)
@@ -607,164 +599,103 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     final total = _workout!.exercises
         .expand((exercise) => exercise.sets)
         .length;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        Row(
-          children: [
-            Text(
-              '已完成 $completed / $total 组',
-              style: const TextStyle(
-                color: _WorkoutColors.muted,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const Spacer(),
-            if (_session!.isDeload) const Chip(label: Text('减载周')),
-          ],
-        ),
-        const SizedBox(height: 10),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(99),
-          child: LinearProgressIndicator(
-            value: total == 0 ? 0 : completed / total,
-            minHeight: 7,
-            color: _WorkoutColors.blue,
-            backgroundColor: _WorkoutColors.line,
-          ),
-        ),
-        const SizedBox(height: 18),
-        if (_workout!.exercises.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('今天还没有动作，点击底部“加动作”开始。', textAlign: TextAlign.center),
-            ),
-          )
-        else
-          for (var index = 0; index < _workout!.exercises.length; index++)
-            _ExerciseOverviewCard(
-              exercise: _workout!.exercises[index],
-              onOpen: () => setState(() => _selectedExerciseIndex = index),
-              onSettings: () => _openExerciseMenu(index),
-            ),
-      ],
-    );
-  }
-
-  Widget _buildExerciseDetail(int exerciseIndex) {
-    final exercise = _workout!.exercises[exerciseIndex];
     return Stack(
       children: [
         ListView(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 110),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        _ExerciseGlyph(type: exercise.type),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                exercise.name,
-                                style: const TextStyle(
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _exerciseSummary(exercise),
-                                style: const TextStyle(
-                                  color: _WorkoutColors.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton.filledTonal(
-                          onPressed: () => _openExerciseMenu(exerciseIndex),
-                          icon: const Icon(Icons.settings),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      initialValue: exercise.notes,
-                      decoration: const InputDecoration(
-                        hintText: '点击输入备注',
-                        prefixIcon: Icon(Icons.edit_outlined),
-                      ),
-                      onChanged: (value) {
-                        _updateExercise(
-                          exerciseIndex,
-                          exercise.copyWith(notes: value),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    for (
-                      var setIndex = 0;
-                      setIndex < exercise.sets.length;
-                      setIndex++
-                    )
-                      _WorkoutSetRow(
-                        exerciseIndex: exerciseIndex,
-                        setIndex: setIndex,
-                        set: exercise.sets[setIndex],
-                        onChanged: (value) =>
-                            _updateSet(exerciseIndex, setIndex, value),
-                        onToggle: () {
-                          final current = exercise.sets[setIndex];
-                          if (current.status != SetStatus.pending) {
-                            _resetSet(exerciseIndex, setIndex);
-                          } else {
-                            _completeSet(exerciseIndex, setIndex);
-                          }
-                        },
-                        onMenu: () => _openSetMenu(exerciseIndex, setIndex),
-                      ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => _addSet(exerciseIndex),
-                            child: const Text('新增一组'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => _showExerciseHistory(exercise),
-                            child: const Text('动作历史'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+            Row(
+              children: [
+                Text(
+                  '已完成 $completed / $total 组',
+                  style: const TextStyle(
+                    color: _WorkoutColors.muted,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+                const Spacer(),
+                if (_session!.isDeload) const Chip(label: Text('减载周')),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: total == 0 ? 0 : completed / total,
+                minHeight: 7,
+                color: _WorkoutColors.accent,
+                backgroundColor: _WorkoutColors.line,
               ),
             ),
+            const SizedBox(height: 18),
+            if (_workout!.exercises.isEmpty)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    '今天还没有动作，点击底部“加动作”开始。',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            else
+              for (var index = 0; index < _workout!.exercises.length; index++)
+                _ExerciseOverviewCard(
+                  exercise: _workout!.exercises[index],
+                  expanded: _expandedExerciseIds.contains(
+                    _workout!.exercises[index].id,
+                  ),
+                  onOpen: () {
+                    final id = _workout!.exercises[index].id;
+                    setState(() {
+                      if (!_expandedExerciseIds.add(id)) {
+                        _expandedExerciseIds.remove(id);
+                      }
+                    });
+                  },
+                  onSettings: () => _openExerciseMenu(index),
+                  onNotesChanged: (value) => _updateExercise(
+                    index,
+                    _workout!.exercises[index].copyWith(notes: value),
+                  ),
+                  onSetChanged: (setIndex, value) =>
+                      _updateSet(index, setIndex, value),
+                  onSetToggle: (setIndex) {
+                    final current = _workout!.exercises[index].sets[setIndex];
+                    if (current.status == SetStatus.pending) {
+                      _completeSet(index, setIndex);
+                    } else {
+                      _resetSet(index, setIndex);
+                    }
+                  },
+                  onSetMenu: (setIndex) => _openSetMenu(index, setIndex),
+                  onAddSet: () => _addSet(index),
+                  onHistory: () =>
+                      _showExerciseHistory(_workout!.exercises[index]),
+                ),
           ],
         ),
         Positioned(
           right: 18,
-          bottom: 22,
-          child: _RestTimerBubble(
-            remainingSeconds: _restRemainingSeconds,
-            totalSeconds: _restTotalSeconds,
-            onTap: _restRemainingSeconds > 0
-                ? _stopRestTimer
-                : () => _startRestTimer(exercise.restSeconds),
+          bottom: 18,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 320),
+            switchInCurve: Curves.easeOutBack,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(scale: animation, child: child),
+              );
+            },
+            child: _restRemainingSeconds > 0
+                ? _RestTimerBubble(
+                    key: const ValueKey('rest-timer'),
+                    remainingSeconds: _restRemainingSeconds,
+                    totalSeconds: _restTotalSeconds,
+                    onTap: _stopRestTimer,
+                  )
+                : const SizedBox.shrink(key: ValueKey('no-rest-timer')),
           ),
         ),
       ],
@@ -789,6 +720,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
       status: SetStatus.completed,
     );
     _updateSet(exerciseIndex, setIndex, updated);
+    _save(_workout!.startTimer(DateTime.now()));
     _startRestTimer(exercise.restSeconds);
 
     final actualRpe = updated.actualRpe!;
@@ -849,6 +781,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   }
 
   Future<void> _addExercise() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final name = TextEditingController();
     var type = LiftType.accessory;
     final confirmed = await showDialog<bool>(
@@ -1141,8 +1074,10 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
       if (comment == null) return;
     }
 
+    final finished = _workout!.pauseTimer(DateTime.now());
+    _restTimer?.cancel();
     _save(
-      _workout!.copyWith(
+      finished.copyWith(
         status: WorkoutStatus.completed,
         completedAt: DateTime.now().toUtc(),
         feeling: feeling,
@@ -1165,22 +1100,33 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
 }
 
 abstract final class _WorkoutColors {
-  static const blue = Color(0xFF1677FF);
-  static const background = Color(0xFFF3F4F7);
-  static const muted = Color(0xFF8C8F95);
-  static const line = Color(0xFFE1E4E8);
+  static const accent = AppColors.ember;
+  static const blue = accent;
+  static const background = AppColors.paper;
+  static const muted = AppColors.steel;
+  static const line = Color(0xFFE8E2DC);
 }
 
 class _WorkoutHeader extends StatelessWidget {
   const _WorkoutHeader({
     required this.elapsed,
+    required this.timerRunning,
+    required this.editingTitle,
     required this.titleController,
+    required this.onToggleTimer,
+    required this.onEditTitle,
+    required this.onFinishTitle,
     required this.onTitleSubmitted,
     required this.onReturn,
   });
 
   final String elapsed;
+  final bool timerRunning;
+  final bool editingTitle;
   final TextEditingController titleController;
+  final VoidCallback onToggleTimer;
+  final VoidCallback onEditTitle;
+  final VoidCallback onFinishTitle;
   final ValueChanged<String> onTitleSubmitted;
   final VoidCallback onReturn;
 
@@ -1208,7 +1154,15 @@ class _WorkoutHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              IconButton.filledTonal(
+                tooltip: timerRunning ? '暂停计时' : '开始/继续计时',
+                onPressed: onToggleTimer,
+                icon: Icon(
+                  timerRunning ? Icons.pause : Icons.play_arrow,
+                  color: _WorkoutColors.accent,
+                ),
+              ),
+              const SizedBox(width: 8),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: _WorkoutColors.blue,
@@ -1222,20 +1176,46 @@ class _WorkoutHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          TextField(
-            controller: titleController,
-            textInputAction: TextInputAction.done,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-            decoration: const InputDecoration(
-              hintText: '点击输入训练标题',
-              prefixIcon: Icon(Icons.edit_outlined),
-              filled: false,
-              border: InputBorder.none,
-              isDense: true,
-              contentPadding: EdgeInsets.zero,
+          if (editingTitle)
+            TextField(
+              controller: titleController,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: '输入训练标题',
+                filled: false,
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+                suffixIcon: IconButton(
+                  onPressed: onFinishTitle,
+                  icon: const Icon(Icons.check),
+                ),
+              ),
+              onSubmitted: onTitleSubmitted,
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    titleController.text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: '修改训练标题',
+                  onPressed: onEditTitle,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
             ),
-            onSubmitted: onTitleSubmitted,
-          ),
         ],
       ),
     );
@@ -1377,6 +1357,7 @@ class _ExerciseGlyph extends StatelessWidget {
 
 class _RestTimerBubble extends StatelessWidget {
   const _RestTimerBubble({
+    super.key,
     required this.remainingSeconds,
     required this.totalSeconds,
     required this.onTap,
@@ -1398,26 +1379,50 @@ class _RestTimerBubble extends StatelessWidget {
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: SizedBox(
-          width: 82,
-          height: 82,
+          width: 116,
+          height: 116,
           child: Stack(
             alignment: Alignment.center,
             children: [
-              CircularProgressIndicator(
-                value: active ? progress : 1,
-                strokeWidth: 8,
-                color: active ? _WorkoutColors.blue : Colors.black,
-                backgroundColor: _WorkoutColors.line,
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: progress),
+                duration: const Duration(milliseconds: 350),
+                builder: (context, value, child) {
+                  return SizedBox(
+                    width: 116,
+                    height: 116,
+                    child: CircularProgressIndicator(
+                      value: value,
+                      strokeWidth: 11,
+                      strokeCap: StrokeCap.round,
+                      color: _WorkoutColors.accent,
+                      backgroundColor: _WorkoutColors.line,
+                    ),
+                  );
+                },
               ),
-              Text(
-                active
-                    ? '${(remainingSeconds ~/ 60).toString().padLeft(2, '0')}:'
-                          '${(remainingSeconds % 60).toString().padLeft(2, '0')}'
-                    : '休息',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    '组间休息',
+                    style: TextStyle(
+                      color: _WorkoutColors.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    active
+                        ? '${(remainingSeconds ~/ 60).toString().padLeft(2, '0')}:'
+                              '${(remainingSeconds % 60).toString().padLeft(2, '0')}'
+                        : '00:00',
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1430,92 +1435,172 @@ class _RestTimerBubble extends StatelessWidget {
 class _ExerciseOverviewCard extends StatelessWidget {
   const _ExerciseOverviewCard({
     required this.exercise,
+    required this.expanded,
     required this.onOpen,
     required this.onSettings,
+    required this.onNotesChanged,
+    required this.onSetChanged,
+    required this.onSetToggle,
+    required this.onSetMenu,
+    required this.onAddSet,
+    required this.onHistory,
   });
 
   final PerformedExercise exercise;
+  final bool expanded;
   final VoidCallback onOpen;
   final VoidCallback onSettings;
+  final ValueChanged<String> onNotesChanged;
+  final void Function(int index, PerformedSet set) onSetChanged;
+  final ValueChanged<int> onSetToggle;
+  final ValueChanged<int> onSetMenu;
+  final VoidCallback onAddSet;
+  final VoidCallback onHistory;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 10, 16),
-          child: Row(
-            children: [
-              _ExerciseGlyph(type: exercise.type),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+      child: Column(
+        children: [
+          InkWell(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 10, 16),
+              child: Row(
+                children: [
+                  _ExerciseGlyph(type: exercise.type),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            exercise.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                exercise.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
-                          ),
+                            if (!exercise.planned)
+                              const Text(
+                                '额外',
+                                style: TextStyle(
+                                  color: _WorkoutColors.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                          ],
                         ),
-                        if (!exercise.planned)
-                          const Text(
-                            '额外',
-                            style: TextStyle(
-                              color: _WorkoutColors.muted,
-                              fontSize: 12,
-                            ),
-                          ),
+                        const SizedBox(height: 5),
+                        Text(
+                          '${exercise.sets.where((set) => set.status == SetStatus.completed).length}'
+                          ' / ${exercise.sets.length} 组',
+                          style: const TextStyle(color: _WorkoutColors.muted),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 5,
+                          children: [
+                            for (final set in exercise.sets)
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: set.status == SetStatus.completed
+                                      ? _WorkoutColors.accent
+                                      : _WorkoutColors.line,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      '${exercise.sets.where((set) => set.status == SetStatus.completed).length}'
-                      ' / ${exercise.sets.length} 组',
-                      style: const TextStyle(color: _WorkoutColors.muted),
+                  ),
+                  IconButton(
+                    tooltip: '动作设置',
+                    onPressed: onSettings,
+                    icon: const Icon(
+                      Icons.settings,
+                      color: _WorkoutColors.accent,
+                      size: 28,
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 5,
-                      children: [
-                        for (final set in exercise.sets)
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: set.status == SetStatus.completed
-                                  ? _WorkoutColors.blue
-                                  : _WorkoutColors.line,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                      ],
+                  ),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: const Icon(
+                      Icons.keyboard_arrow_down,
+                      color: _WorkoutColors.muted,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: '动作设置',
-                onPressed: onSettings,
-                icon: const Icon(
-                  Icons.settings,
-                  color: _WorkoutColors.blue,
-                  size: 30,
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: expanded
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: Column(
+                      children: [
+                        const Divider(height: 1),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          initialValue: exercise.notes,
+                          decoration: const InputDecoration(
+                            hintText: '点击输入动作备注',
+                            prefixIcon: Icon(Icons.edit_outlined),
+                          ),
+                          onChanged: onNotesChanged,
+                        ),
+                        const SizedBox(height: 12),
+                        for (
+                          var setIndex = 0;
+                          setIndex < exercise.sets.length;
+                          setIndex++
+                        )
+                          _WorkoutSetRow(
+                            setIndex: setIndex,
+                            set: exercise.sets[setIndex],
+                            onChanged: (value) => onSetChanged(setIndex, value),
+                            onToggle: () => onSetToggle(setIndex),
+                            onMenu: () => onSetMenu(setIndex),
+                          ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: onAddSet,
+                                child: const Text('新增一组'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: onHistory,
+                                child: const Text('动作历史'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
       ),
     );
   }
@@ -1523,7 +1608,6 @@ class _ExerciseOverviewCard extends StatelessWidget {
 
 class _WorkoutSetRow extends StatelessWidget {
   const _WorkoutSetRow({
-    required this.exerciseIndex,
     required this.setIndex,
     required this.set,
     required this.onChanged,
@@ -1531,7 +1615,6 @@ class _WorkoutSetRow extends StatelessWidget {
     required this.onMenu,
   });
 
-  final int exerciseIndex;
   final int setIndex;
   final PerformedSet set;
   final ValueChanged<PerformedSet> onChanged;
@@ -1549,11 +1632,11 @@ class _WorkoutSetRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(8, 9, 6, 9),
         decoration: BoxDecoration(
           color: done
-              ? _WorkoutColors.blue.withValues(alpha: 0.08)
+              ? _WorkoutColors.accent.withValues(alpha: 0.08)
               : const Color(0xFFF0F2F5),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: done ? _WorkoutColors.blue : _WorkoutColors.line,
+            color: done ? _WorkoutColors.accent : _WorkoutColors.line,
           ),
         ),
         child: Column(
@@ -1619,11 +1702,11 @@ class _WorkoutSetRow extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     style: IconButton.styleFrom(
                       backgroundColor: done || skipped
-                          ? _WorkoutColors.blue
+                          ? _WorkoutColors.accent
                           : Colors.white,
                       foregroundColor: done || skipped
                           ? Colors.white
-                          : _WorkoutColors.blue,
+                          : _WorkoutColors.accent,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
