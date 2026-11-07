@@ -1,13 +1,13 @@
-# Task Plan: Rebrand to powerbit with supplied icon
+# Task Plan: AI clarification and training UI refinement
 
 ## Goal
-Replace the application brand with `powerbit` and apply the supplied black, red, blue and white icon across Android and Windows while preserving all data, routes and functionality.
+Implement resilient AI clarification for template import and pending-plan revision, add image/document import, refine workout set rows and the plan-day picker, and ship the updated powerbit release.
 
 ## Next Step
-Review final diff and record the completed powerbit release artifacts.
+No implementation work remains for this task.
 
 ## Current Phase
-Phase 12
+Phase 18
 
 ## Phases
 
@@ -88,6 +88,36 @@ Phase 12
 - [x] Build, install-check and package Android and Windows releases
 - **Status:** complete
 
+### Phase 14: AI Clarification Foundation
+- [x] Define question, answer, batch and summary models
+- [x] Persist template and plan-edit clarification drafts locally
+- [x] Add structured JSON, retry and token-budget handling
+- **Status:** complete
+
+### Phase 15: Image & Document Import
+- [x] Add image-picker and multi-file picker entry points
+- [x] Extract text from PDF, TXT, CSV, XLSX and DOCX locally
+- [x] Preserve partial text and handle empty/scanned PDFs safely
+- **Status:** complete
+
+### Phase 16: Clarification Flows
+- [x] Add sequential one-question-at-a-time UI with editable answers
+- [x] Generate summaries and require explicit confirmation
+- [x] Revise pending plans through validated local patches and show diffs
+- **Status:** complete
+
+### Phase 17: Workout & Picker UI Refinement
+- [x] Remove inner set-value boxes and align the numeric row
+- [x] Keep the action-note frame and green completed-row treatment
+- [x] Rebuild the plan-day picker header and scrolling structure
+- **Status:** complete
+
+### Phase 18: Verification & Release
+- [x] Add tests for clarification, extraction, patch validation and UI
+- [x] Run static analysis and the complete regression suite
+- [x] Build, verify and package Android and Windows releases
+- **Status:** complete
+
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
@@ -99,6 +129,10 @@ Phase 12
 | Keep the navigation model unchanged | Existing routes, state and tests remain intact while the visual shell is replaced. |
 | Keep the internal Windows executable and data directory stable | Existing users retain training data and upgrade behavior; the visible product becomes powerbit. |
 | Use the supplied artwork without redrawing it | Preserves the user's chosen brand mark across Android and Windows. |
+| Use a shared clarification engine | Template import and plan revision need the same question types, persistence, summaries and retry behavior. |
+| Revise plans through validated patches | Avoids truncating a complete 10-week, 30-session JSON document and protects untouched sessions. |
+| Preserve all schedule defaults | The pending plan keeps its weeks, dates and session count unless the user confirms a schedule change during clarification. |
+| Use native platform pickers | Avoids the Windows Developer Mode requirement introduced by the file_selector plugin. |
 
 ## Errors Encountered
 | Error | Resolution |

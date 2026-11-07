@@ -2,9 +2,14 @@ package com.personal.powerlifting.powerlifting_tracker
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -14,12 +19,15 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.util.UUID
 
 class MainActivity : FlutterActivity() {
     private val preferences by lazy {
         getSharedPreferences("secure_configuration", MODE_PRIVATE)
     }
     private var pendingImageResult: MethodChannel.Result? = null
+    private var pendingImagesResult: MethodChannel.Result? = null
+    private var pendingFilesResult: MethodChannel.Result? = null
     private var pendingBackupRestoreResult: MethodChannel.Result? = null
     private var pendingBackupSaveResult: MethodChannel.Result? = null
     private var pendingBackupBytes: ByteArray? = null
@@ -32,11 +40,20 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (
             requestCode != IMAGE_PICK_REQUEST &&
+            requestCode != IMAGE_MULTI_PICK_REQUEST &&
+            requestCode != FILE_PICK_REQUEST &&
             requestCode != BACKUP_OPEN_REQUEST &&
             requestCode != BACKUP_SAVE_REQUEST
         ) return
         if (requestCode == BACKUP_SAVE_REQUEST) {
             handleBackupSaveResult(resultCode, data)
+            return
+        }
+        if (
+            requestCode == IMAGE_MULTI_PICK_REQUEST ||
+            requestCode == FILE_PICK_REQUEST
+        ) {
+            handleMultiFileResult(requestCode, resultCode, data)
             return
         }
         val result = if (requestCode == IMAGE_PICK_REQUEST) {
@@ -58,14 +75,16 @@ class MainActivity : FlutterActivity() {
             val directory = if (requestCode == BACKUP_OPEN_REQUEST) {
                 File(cacheDir, "backups")
             } else {
-                File(filesDir, "attachments/picked_images")
+                File(filesDir, "attachments/template_imports")
             }
             directory.mkdirs()
-            val prefix = if (requestCode == BACKUP_OPEN_REQUEST) "backup_" else "template_"
-            val suffix = if (requestCode == BACKUP_OPEN_REQUEST) ".zip" else ".img"
-            val target = File.createTempFile(prefix, suffix, directory)
+            val target = if (requestCode == BACKUP_OPEN_REQUEST) {
+                File.createTempFile("backup_", ".zip", directory)
+            } else {
+                targetFile(uri, directory)
+            }
             contentResolver.openInputStream(uri).use { input ->
-                if (input == null) throw IllegalStateException("无法读取图片")
+                if (input == null) throw IllegalStateException("无法读取文件")
                 target.outputStream().use { output -> input.copyTo(output) }
             }
             result.success(target.absolutePath)
@@ -73,6 +92,91 @@ class MainActivity : FlutterActivity() {
             result.error("file_picker_error", error.message, null)
         }
     }
+
+    private fun handleMultiFileResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        val result = if (requestCode == IMAGE_MULTI_PICK_REQUEST) {
+            pendingImagesResult.also { pendingImagesResult = null }
+        } else {
+            pendingFilesResult.also { pendingFilesResult = null }
+        }
+        if (result == null) return
+        if (resultCode != Activity.RESULT_OK) {
+            result.success(emptyList<String>())
+            return
+        }
+        val uris = mutableListOf<Uri>()
+        data?.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) {
+                uris.add(clip.getItemAt(index).uri)
+            }
+        }
+        data?.data?.let { uri ->
+            if (!uris.contains(uri)) uris.add(uri)
+        }
+        if (uris.isEmpty()) {
+            result.success(emptyList<String>())
+            return
+        }
+        try {
+            val directory = File(filesDir, "attachments/template_imports")
+            directory.mkdirs()
+            val paths = uris.map { uri ->
+                val target = targetFile(uri, directory)
+                contentResolver.openInputStream(uri).use { input ->
+                    if (input == null) throw IllegalStateException("无法读取文件")
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                target.absolutePath
+            }
+            result.success(paths)
+        } catch (error: Exception) {
+            result.error("file_picker_error", error.message, null)
+        }
+    }
+
+    private fun targetFile(uri: Uri, directory: File): File {
+        val displayName = contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        val safeName = displayName
+            ?.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            ?.takeIf { it.isNotBlank() }
+            ?: "template_${UUID.randomUUID()}.${fileExtension(uri)}"
+        return File(directory, "${System.currentTimeMillis()}_$safeName")
+    }
+
+    private fun fileSuffix(uri: Uri): String {
+        val displayName = contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        val fromName = displayName
+            ?.substringAfterLast('.', "")
+            ?.lowercase()
+            ?.takeIf { it.isNotEmpty() }
+        val fromMime = contentResolver.getType(uri)
+            ?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+            ?.lowercase()
+            ?.takeIf { it.isNotEmpty() }
+        return ".${fromName ?: fromMime ?: "dat"}"
+    }
+
+    private fun fileExtension(uri: Uri): String = fileSuffix(uri).removePrefix(".")
 
     private fun handleBackupSaveResult(resultCode: Int, data: Intent?) {
         val result = pendingBackupSaveResult
@@ -127,6 +231,45 @@ class MainActivity : FlutterActivity() {
                             addCategory(Intent.CATEGORY_OPENABLE)
                         }
                         startActivityForResult(intent, IMAGE_PICK_REQUEST)
+                    }
+                }
+                "pickImages" -> {
+                    if (pendingImagesResult != null) {
+                        result.error(
+                            "file_picker_busy",
+                            "另一个图片选择窗口仍然打开",
+                            null,
+                        )
+                    } else {
+                        pendingImagesResult = result
+                        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            MediaStore.ACTION_PICK_IMAGES
+                        } else {
+                            Intent.ACTION_OPEN_DOCUMENT
+                        }
+                        val intent = Intent(action).apply {
+                            type = "image/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                        startActivityForResult(intent, IMAGE_MULTI_PICK_REQUEST)
+                    }
+                }
+                "pickFiles" -> {
+                    if (pendingFilesResult != null) {
+                        result.error(
+                            "file_picker_busy",
+                            "另一个文件选择窗口仍然打开",
+                            null,
+                        )
+                    } else {
+                        pendingFilesResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            type = "*/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                        startActivityForResult(intent, FILE_PICK_REQUEST)
                     }
                 }
                 "pickBackup" -> {
@@ -246,5 +389,7 @@ class MainActivity : FlutterActivity() {
         private const val IMAGE_PICK_REQUEST = 4317
         private const val BACKUP_OPEN_REQUEST = 4318
         private const val BACKUP_SAVE_REQUEST = 4319
+        private const val IMAGE_MULTI_PICK_REQUEST = 4320
+        private const val FILE_PICK_REQUEST = 4321
     }
 }

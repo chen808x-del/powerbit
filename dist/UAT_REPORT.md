@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-07
-- Version: 1.1.1
-- Build: 13
+- Version: 1.2.0
+- Build: 14
 
 ## Automated verification
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Dart formatting | Passed; all Dart sources formatted |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 67 tests |
+| `flutter test` | Passed, 80 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
@@ -23,6 +23,7 @@
 | APK package metadata | Passed; package ID retained and `powerbit` app label present |
 | Launcher icon assets | Passed; legacy, round and adaptive Android icons generated from the supplied artwork |
 | Windows icon resources | Passed; multi-size ICO used by the executable and installer |
+| Template/document extraction | Passed for TXT, CSV, DOCX, XLSX and PDF fixtures |
 
 ## Automated coverage highlights
 
@@ -50,7 +51,7 @@
 - Opening workout menus dismisses the text-input keyboard.
 - Rest countdown uses an opaque 70-pixel control to avoid obscuring nearby values.
 - Completed-set fields retain readable labels and values on the accent background.
-- kg, reps and RPE use equal-height aligned tiles with labels inside each field.
+- kg, reps and RPE use equal-height aligned borderless fields with labels above the value baseline.
 - Opening settings or set menus dismisses active text-field focus.
 - Dialog cancel and confirm actions use equal large touch targets.
 - Workout RPE uses 5.0-10.0 in 0.5 steps.
@@ -65,6 +66,12 @@
 - Primary navigation, home, plan, journal, profile and workout screens use the new visual hierarchy.
 - Plan setup, preview, AI settings, templates, sync, backup and editor screens adopt the same responsive design language.
 - Motion is limited to functional progress fills, navigation state and workout interactions, with reduced-motion support.
+- AI clarification supports one question at a time, typed answers, editable history, ten-question batches and final-summary confirmation.
+- Template and plan-edit clarification drafts persist locally across reopening.
+- AI plan revision uses validated session patches, preserves unchanged dates/sessions, retries malformed JSON once and displays before/after sets.
+- Image, PDF, TXT, CSV, XLSX and DOCX import supports five files at 20MB each; empty scanned PDFs are retained with an actionable warning.
+- Completed workout sets receive row-level green emphasis.
+- The manual plan-day picker has a fixed spacious header with an independently scrolling list.
 - The product is branded as `powerbit` across the in-app title, Android label, Windows window and installer.
 - Android legacy, round and adaptive launcher icons use the supplied artwork.
 - Windows executable resources and installer use a multi-resolution version of the supplied icon.
@@ -97,8 +104,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerbit-1.1.1.apk`
-- `dist/powerbit-Setup-1.1.1.exe`
+- `dist/powerbit-1.2.0.apk`
+- `dist/powerbit-Setup-1.2.0.exe`
 
 ## Build commands
 

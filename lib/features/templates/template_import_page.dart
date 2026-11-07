@@ -3,10 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/design/load_system.dart';
+import '../../core/documents/document_import_service.dart';
 import '../../core/storage/file_picker_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/ai_gateway.dart';
-import '../ai/plan_generation_service.dart';
+import '../ai/clarification_dialogs.dart';
+import '../ai/clarification_models.dart';
+import '../ai/clarification_repository.dart';
+import '../ai/clarification_service.dart';
 import 'custom_template.dart';
 import 'custom_template_repository.dart';
 
@@ -21,19 +25,24 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _content = TextEditingController();
-  final _correction = TextEditingController();
-  final _imagePaths = <String>[];
+  final _files = <ImportedTemplateFile>[];
+  ClarificationSession _session = const ClarificationSession();
   String? _summary;
-  bool _loading = false;
-  bool _awaitingConfirmation = false;
   String? _error;
+  bool _loading = false;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_restoreDraft);
+  }
 
   @override
   void dispose() {
     _name.dispose();
     _description.dispose();
     _content.dispose();
-    _correction.dispose();
     super.dispose();
   }
 
@@ -41,178 +50,470 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('导入自定义模板')),
-      body: ListView(
-        padding: appPagePadding(context),
-        children: [
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: '模板名称'),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _description,
-            decoration: const InputDecoration(labelText: '模板描述'),
-            maxLines: 2,
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _content,
-            decoration: const InputDecoration(
-              labelText: '表格或文字说明',
-              hintText: '可以直接粘贴计划表格、每周安排或动作说明',
-            ),
-            minLines: 6,
-            maxLines: 12,
-          ),
-          const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: _loading ? null : _pickImage,
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            label: const Text('添加模板图片'),
-          ),
-          if (_imagePaths.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            for (final path in _imagePaths)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.image_outlined),
-                title: Text(path.split(RegExp(r'[/\\]')).last),
-                trailing: IconButton(
-                  onPressed: () => setState(() => _imagePaths.remove(path)),
-                  icon: const Icon(Icons.close),
+      body: !_ready
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: appPagePadding(context),
+              children: [
+                TextField(
+                  controller: _name,
+                  decoration: const InputDecoration(labelText: '模板名称'),
+                  onChanged: (_) => _sourceEdited(),
                 ),
-              ),
-          ],
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _loading ? null : _parse,
-            child: Text(_loading ? 'AI 正在解析…' : '让 AI 解析模板'),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 16),
-            Text(_error!, style: const TextStyle(color: AppColors.collarRed)),
-          ],
-          if (_summary != null) ...[
-            const SizedBox(height: 22),
-            SleeveSurface(
-              accent: AppColors.plateGreen,
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'AI 对模板的理解',
-                    style: TextStyle(fontWeight: FontWeight.w800),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _description,
+                  decoration: const InputDecoration(labelText: '模板描述'),
+                  maxLines: 2,
+                  onChanged: (_) => _sourceEdited(),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _content,
+                  decoration: const InputDecoration(
+                    labelText: '表格或文字说明',
+                    hintText: '可以直接粘贴计划表格、每周安排或动作说明',
                   ),
-                  const SizedBox(height: 10),
-                  SelectableText(_summary!),
-                  const SizedBox(height: 18),
-                  const Text(
-                    '该模板理解是否正确？',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
+                  minLines: 6,
+                  maxLines: 12,
+                  onChanged: (_) => _sourceEdited(),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loading ? null : _pickImages,
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('从图片导入'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loading ? null : _pickFiles,
+                        icon: const Icon(Icons.folder_open_outlined),
+                        label: const Text('从文件导入'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '图片、PDF、TXT、CSV、XLSX、DOCX；最多5个，每个不超过20MB',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.steel),
+                ),
+                if (_files.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _loading ? null : _reject,
-                          child: const Text('否，继续修改'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _loading ? null : _confirmParse,
-                          child: const Text('是，保存模板'),
-                        ),
-                      ),
-                    ],
+                  SleeveSurface(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: Column(
+                      children: [
+                        for (var index = 0; index < _files.length; index++) ...[
+                          if (index > 0) const Divider(),
+                          _FileRow(
+                            file: _files[index],
+                            onDelete: () => _removeFile(_files[index]),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
-              ),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: _loading ? null : _primaryAction,
+                  icon: Icon(_primaryIcon),
+                  label: Text(_primaryLabel),
+                ),
+                if (_loading) ...[
+                  const SizedBox(height: 14),
+                  const LinearProgressIndicator(),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    _error!,
+                    style: const TextStyle(color: AppColors.collarRed),
+                  ),
+                ],
+                if (_summary != null) ...[
+                  const SizedBox(height: 22),
+                  SleeveSurface(
+                    accent: AppColors.plateGreen,
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'AI 对模板的理解',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 10),
+                        SelectableText(_summary!),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: _reviewSummary,
+                          child: const Text('确认或修改理解'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-          if (_awaitingConfirmation) ...[
-            const SizedBox(height: 16),
-            TextField(
-              controller: _correction,
-              decoration: const InputDecoration(labelText: '哪里理解错了？'),
-              maxLines: 3,
-            ),
-            const SizedBox(height: 10),
-            FilledButton(
-              onPressed: _loading ? null : _parseCorrection,
-              child: const Text('提交修改并重新解析'),
-            ),
-          ],
-        ],
-      ),
     );
   }
 
-  Future<void> _pickImage() async {
+  bool get _hasPendingQuestions =>
+      _session.rounds.isNotEmpty &&
+      _session.rounds
+          .expand((round) => round.questions)
+          .any((question) => !question.isAnswered);
+
+  String get _primaryLabel {
+    if (_summary != null) return '确认或修改理解';
+    if (_hasPendingQuestions) return '继续确认问题';
+    if (_session.rounds.isNotEmpty) return '生成理解总结';
+    return '让 AI 分析模板';
+  }
+
+  IconData get _primaryIcon {
+    if (_summary != null) return Icons.fact_check_outlined;
+    if (_hasPendingQuestions) return Icons.question_answer_outlined;
+    return Icons.auto_awesome;
+  }
+
+  Future<void> _restoreDraft() async {
+    final payload = ref
+        .read(clarificationRepositoryProvider)
+        .load(ClarificationRepository.templateDraftId);
+    if (payload != null) {
+      _name.text = payload['name'] as String? ?? '';
+      _description.text = payload['description'] as String? ?? '';
+      _content.text = payload['content'] as String? ?? '';
+      _files
+        ..clear()
+        ..addAll(
+          (payload['files'] as List? ?? const []).map(
+            (item) => ImportedTemplateFile.fromJson(
+              Map<String, dynamic>.from(item as Map),
+            ),
+          ),
+        );
+      _session = ClarificationSession.fromJson(
+        Map<String, dynamic>.from(payload['clarification'] as Map? ?? const {}),
+      );
+      _summary = payload['summary'] as String?;
+    }
+    if (mounted) setState(() => _ready = true);
+  }
+
+  void _saveDraft() {
+    if (!_ready) return;
+    ref
+        .read(clarificationRepositoryProvider)
+        .save(
+          id: ClarificationRepository.templateDraftId,
+          kind: ClarificationRepository.templateDraftKind,
+          payload: {
+            'name': _name.text,
+            'description': _description.text,
+            'content': _content.text,
+            'files': _files.map((file) => file.toJson()).toList(),
+            'clarification': _session.toJson(),
+            'summary': _summary,
+          },
+        );
+  }
+
+  void _sourceEdited() {
+    if (_session.rounds.isNotEmpty || _summary != null) {
+      setState(() {
+        _session = const ClarificationSession();
+        _summary = null;
+      });
+    }
+    _saveDraft();
+  }
+
+  Future<void> _pickImages() async {
+    await _pick(
+      () => ref.read(filePickerServiceProvider).pickImages(),
+      source: '图片',
+    );
+  }
+
+  Future<void> _pickFiles() async {
+    await _pick(
+      () => ref.read(filePickerServiceProvider).pickTemplateFiles(),
+      source: '文件',
+    );
+  }
+
+  Future<void> _pick(
+    Future<List<String>> Function() picker, {
+    required String source,
+  }) async {
+    setState(() => _error = null);
     try {
-      final path = await ref.read(filePickerServiceProvider).pickImage();
-      if (path != null && path.isNotEmpty && mounted) {
-        setState(() {
-          if (!_imagePaths.contains(path)) _imagePaths.add(path);
-        });
+      final paths = await picker();
+      if (!mounted || paths.isEmpty) return;
+      final remaining = DocumentImportService.maxFiles - _files.length;
+      if (remaining <= 0) {
+        setState(() => _error = '最多只能导入5个文件');
+        return;
       }
-    } catch (error) {
-      if (mounted) setState(() => _error = '选择图片失败：$error');
+      if (paths.length > remaining) {
+        setState(() => _error = '本次只导入前$remaining个文件，合计最多5个');
+      }
+      final service = ref.read(documentImportServiceProvider);
+      final imported = <ImportedTemplateFile>[];
+      for (final path in paths.take(remaining)) {
+        try {
+          imported.add(await service.importFile(path));
+        } on Object catch (error) {
+          setState(() => _error = '导入$source失败：$error');
+        }
+      }
+      if (!mounted || imported.isEmpty) return;
+      setState(() {
+        _files.addAll(imported);
+        _session = const ClarificationSession();
+        _summary = null;
+      });
+      _saveDraft();
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = '选择$source失败：$error');
     }
   }
 
-  Future<void> _parse() async {
+  void _removeFile(ImportedTemplateFile file) {
+    setState(() {
+      _files.removeWhere((item) => item.id == file.id);
+      _session = const ClarificationSession();
+      _summary = null;
+    });
+    _saveDraft();
+  }
+
+  Future<void> _primaryAction() async {
+    if (_summary != null) {
+      await _reviewSummary();
+      return;
+    }
+    if (_session.rounds.isNotEmpty) {
+      final position = _resumePosition();
+      if (position != null) {
+        await _askQuestions(position.$1, position.$2);
+      } else {
+        await _summarize();
+      }
+      return;
+    }
+    if (!_validateInput()) return;
+    await _requestQuestions();
+  }
+
+  bool _validateInput() {
     if (_name.text.trim().isEmpty) {
       setState(() => _error = '请填写模板名称');
-      return;
+      return false;
     }
-    if (_content.text.trim().isEmpty && _imagePaths.isEmpty) {
-      setState(() => _error = '请填写文字/表格内容或添加图片');
-      return;
+    final hasDocumentText = _files.any(
+      (file) => !file.isImage && file.extractedText.trim().isNotEmpty,
+    );
+    if (_content.text.trim().isEmpty &&
+        !hasDocumentText &&
+        !_files.any((file) => file.isImage)) {
+      setState(() => _error = '请填写文字，或导入包含可用内容的图片/文档');
+      return false;
     }
-    await _requestParse();
+    final emptyDocuments = _files.where(
+      (file) =>
+          !file.isImage &&
+          file.extractedText.trim().isEmpty &&
+          file.extractionError != null,
+    );
+    if (emptyDocuments.isNotEmpty &&
+        _content.text.trim().isEmpty &&
+        !_files.any((file) => file.isImage)) {
+      setState(() => _error = '文档没有提取到文字，请重新导入文字版文件或改用图片导入');
+      return false;
+    }
+    return true;
   }
 
-  Future<void> _parseCorrection() async {
-    if (_correction.text.trim().isEmpty) {
-      setState(() => _error = '请说明需要修改的地方');
-      return;
-    }
-    await _requestParse(correction: '\n用户对上次理解的修正：${_correction.text.trim()}');
-  }
-
-  Future<void> _requestParse({String correction = ''}) async {
+  Future<void> _requestQuestions({String correction = ''}) async {
     setState(() {
       _loading = true;
       _error = null;
-      _awaitingConfirmation = false;
     });
     try {
-      final summary = await ref
-          .read(planGenerationServiceProvider)
-          .parseCustomTemplate(
+      final round = await ref
+          .read(aiClarificationServiceProvider)
+          .askTemplateQuestions(
             name: _name.text.trim(),
             description: _description.text.trim(),
-            content: '${_content.text.trim()}$correction',
+            content: _combinedText,
             imagePaths: _imagePaths,
+            session: _session,
+            correction: correction,
           );
       if (!mounted) return;
-      setState(() => _summary = summary);
+      if (round.questions.isEmpty) {
+        await _summarize();
+        return;
+      }
+      final roundIndex = _session.rounds.length;
+      setState(() {
+        _session = _session.addRound(round);
+        _summary = null;
+      });
+      _saveDraft();
+      await _askQuestions(roundIndex, 0);
     } on Object catch (error) {
-      if (!mounted) return;
-      setState(
-        () => _error = error is AiRequestException ? error.message : '$error',
-      );
+      if (mounted) setState(() => _error = _message(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  void _reject() {
-    setState(() => _awaitingConfirmation = true);
+  Future<void> _askQuestions(int roundIndex, int questionIndex) async {
+    final completed = await showClarificationQuestions(
+      context: context,
+      session: _session,
+      startRoundIndex: roundIndex,
+      startQuestionIndex: questionIndex,
+      onChanged: (session) {
+        setState(() => _session = session);
+        _saveDraft();
+      },
+    );
+    if (!mounted) return;
+    if (completed) {
+      if (_session.rounds[roundIndex].questions.length >= 10) {
+        final decision = await showClarificationLimitDialog(context);
+        if (!mounted) return;
+        if (decision == ClarificationLimitDecision.supplement) {
+          final text = await showClarificationCorrectionDialog(context);
+          if (text != null && mounted) {
+            setState(() => _session = _session.withSupplement(text));
+            _saveDraft();
+          }
+        }
+        if (!mounted) return;
+      }
+      await _summarize();
+    }
+  }
+
+  Future<void> _summarize() async {
+    if (!_validateInput()) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final summary = await ref
+          .read(aiClarificationServiceProvider)
+          .summarizeTemplate(
+            name: _name.text.trim(),
+            description: _description.text.trim(),
+            content: _combinedText,
+            imagePaths: _imagePaths,
+            session: _session,
+          );
+      if (!mounted) return;
+      setState(() {
+        _summary = summary;
+        _session = _session.withSummary(summary);
+      });
+      _saveDraft();
+      await _reviewSummary();
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = _message(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _reviewSummary() async {
+    final summary = _summary;
+    if (summary == null) return;
+    final decision = await showClarificationSummary(context, summary: summary);
+    if (!mounted) return;
+    switch (decision) {
+      case ClarificationSummaryDecision.confirmed:
+        await _confirmParse();
+      case ClarificationSummaryDecision.editAnswers:
+        final position = _firstQuestionPosition();
+        if (position != null) await _askQuestions(position.$1, position.$2);
+      case ClarificationSummaryDecision.incorrect:
+        final correction = await showClarificationCorrectionDialog(context);
+        if (correction != null && mounted) {
+          setState(() => _summary = null);
+          await _requestQuestions(correction: correction);
+        }
+      case ClarificationSummaryDecision.cancelled:
+        break;
+    }
+  }
+
+  (int, int)? _firstQuestionPosition() {
+    for (
+      var roundIndex = 0;
+      roundIndex < _session.rounds.length;
+      roundIndex++
+    ) {
+      if (_session.rounds[roundIndex].questions.isNotEmpty) {
+        return (roundIndex, 0);
+      }
+    }
+    return null;
+  }
+
+  (int, int)? _resumePosition() {
+    for (
+      var roundIndex = 0;
+      roundIndex < _session.rounds.length;
+      roundIndex++
+    ) {
+      final questions = _session.rounds[roundIndex].questions;
+      for (
+        var questionIndex = 0;
+        questionIndex < questions.length;
+        questionIndex++
+      ) {
+        if (!questions[questionIndex].isAnswered) {
+          return (roundIndex, questionIndex);
+        }
+      }
+    }
+    return null;
+  }
+
+  String get _combinedText {
+    final parts = <String>[
+      if (_content.text.trim().isNotEmpty) _content.text.trim(),
+      for (final file in _files)
+        if (!file.isImage && file.extractedText.trim().isNotEmpty)
+          '文件：${file.name}\n${file.extractedText.trim()}',
+    ];
+    return parts.join('\n\n');
+  }
+
+  List<String> get _imagePaths => [
+    for (final file in _files)
+      if (file.isImage) file.path,
+  ];
+
+  String _message(Object error) {
+    return error is AiRequestException ? error.message : '$error';
   }
 
   Future<void> _confirmParse() async {
@@ -221,7 +522,7 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
       id: const Uuid().v4(),
       name: _name.text.trim(),
       description: _description.text.trim(),
-      content: _content.text.trim(),
+      content: _combinedText,
       imagePaths: List.unmodifiable(_imagePaths),
       aiSummary: _summary!,
       confirmed: true,
@@ -229,10 +530,50 @@ class _TemplateImportPageState extends ConsumerState<TemplateImportPage> {
       updatedAt: now,
     );
     await ref.read(customTemplatesProvider.notifier).save(template);
+    ref
+        .read(clarificationRepositoryProvider)
+        .clear(ClarificationRepository.templateDraftId);
     if (mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('已导入“${template.name}”')));
       Navigator.of(context).pop();
     }
+  }
+}
+
+class _FileRow extends StatelessWidget {
+  const _FileRow({required this.file, required this.onDelete});
+
+  final ImportedTemplateFile file;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasError = file.extractionError != null;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        file.isImage ? Icons.image_outlined : Icons.description_outlined,
+        color: hasError ? AppColors.collarRed : AppColors.plateBlue,
+      ),
+      title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        hasError
+            ? file.extractionError!
+            : file.isImage
+            ? '由 AI 识别图片'
+            : '已提取 ${file.extractedText.length} 个字符',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: hasError ? AppColors.collarRed : AppColors.steel,
+        ),
+      ),
+      trailing: IconButton(
+        tooltip: '移除文件',
+        onPressed: onDelete,
+        icon: const Icon(Icons.close),
+      ),
+    );
   }
 }

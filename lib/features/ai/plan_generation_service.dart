@@ -135,7 +135,7 @@ class PlanGenerationService {
         },
         {'role': 'user', 'content': prompt},
       ],
-      maxTokens: 8192,
+      maxTokens: 32768,
       requireJson: true,
     );
   }
@@ -169,7 +169,8 @@ class PlanGenerationService {
         {'role': 'system', 'content': '你是专业力量举教练，只输出合法JSON，不输出Markdown。'},
         {'role': 'user', 'content': prompt},
       ],
-      maxTokens: 8192,
+      maxTokens: 32768,
+      requireJson: true,
     );
     return parseGeneratedPlan(raw, draft, schedule);
   }

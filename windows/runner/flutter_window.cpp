@@ -158,6 +158,40 @@ std::optional<std::string> PickImage(HWND owner) {
   return WideToUtf8(selected_path);
 }
 
+std::vector<std::string> PickFiles(HWND owner, bool images_only) {
+  std::vector<wchar_t> selected_paths(64 * 1024, L'\0');
+  OPENFILENAMEW dialog = {};
+  dialog.lStructSize = sizeof(dialog);
+  dialog.hwndOwner = owner;
+  dialog.lpstrFilter = images_only
+      ? L"Images\0*.png;*.jpg;*.jpeg;*.webp;*.gif\0All files\0*.*\0\0"
+      : L"Template files\0*.png;*.jpg;*.jpeg;*.webp;*.gif;*.pdf;*.txt;*.csv;*.xlsx;*.docx\0All files\0*.*\0\0";
+  dialog.lpstrFile = selected_paths.data();
+  dialog.nMaxFile = static_cast<DWORD>(selected_paths.size());
+  dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR |
+                 OFN_ALLOWMULTISELECT | OFN_EXPLORER;
+  dialog.lpstrTitle =
+      images_only ? L"Import template images" : L"Import template files";
+  if (!GetOpenFileNameW(&dialog)) {
+    return {};
+  }
+
+  const wchar_t* cursor = selected_paths.data();
+  const std::wstring directory(cursor);
+  cursor += directory.size() + 1;
+  if (*cursor == L'\0') {
+    return {WideToUtf8(directory.c_str())};
+  }
+
+  std::vector<std::string> paths;
+  while (*cursor != L'\0') {
+    const std::wstring filename(cursor);
+    paths.push_back(WideToUtf8((directory + L"\\" + filename).c_str()));
+    cursor += filename.size() + 1;
+  }
+  return paths;
+}
+
 std::optional<std::string> PickBackup(HWND owner) {
   wchar_t selected_path[MAX_PATH] = {};
   OPENFILENAMEW dialog = {};
@@ -297,6 +331,21 @@ bool FlutterWindow::OnCreate() {
             result->Error("file_picker_error",
                           "Windows could not open the image picker.");
           }
+        } else if (call.method_name() == "pickImages" ||
+                   call.method_name() == "pickFiles") {
+          const bool images_only = call.method_name() == "pickImages";
+          const auto paths = PickFiles(GetHandle(), images_only);
+          if (CommDlgExtendedError() != 0) {
+            result->Error("file_picker_error",
+                          "Windows could not open the file picker.");
+            return;
+          }
+          flutter::EncodableList encoded_paths;
+          encoded_paths.reserve(paths.size());
+          for (const auto& path : paths) {
+            encoded_paths.emplace_back(path);
+          }
+          result->Success(flutter::EncodableValue(encoded_paths));
         } else if (call.method_name() == "pickBackup") {
           const auto path = PickBackup(GetHandle());
           if (path.has_value()) {

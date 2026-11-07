@@ -125,3 +125,36 @@ Navigation: a loaded bottom rail with one highlighted plate
 - Android currently uses legacy `48/72/96/144/192` launcher PNGs and has no adaptive-icon resources.
 - Windows uses a single `windows/runner/resources/app_icon.ico`.
 - Visible brand references exist in Flutter title, home header, Android label, Windows window title/version resource, installer name and release documentation.
+
+## 2026-11-07 AI clarification and UI refinement
+
+### Confirmed behavior
+- Clarification asks one question at a time and displays the position within the current batch.
+- A batch contains at most 10 AI questions. Rejecting a summary may start a new batch of up to 10 more questions.
+- Users can revisit and change answers across the current and previous batches.
+- Every question supports an optional free-text supplement. Question types include yes/no, single choice and multiple choice.
+- Summary confirmation does not count toward the 10-question batch.
+- No generation occurs until the user confirms the AI summary.
+- Template import and plan revision both auto-save clarification progress locally.
+
+### Plan revision behavior
+- Only pending plans awaiting confirmation can be revised.
+- Preserve the 10-week schedule, three training days per week, original dates and all 30 sessions by default.
+- Ask before any schedule change. Change only what the user explicitly requested.
+- Return validated patch operations, merge them into the original plan, then show a summary and before/after set details.
+- Retry malformed structured output once. If it fails again, preserve the original plan and show an actionable error.
+- Output budgets: analysis 8192 tokens, template parsing 16384, plan generation/revision 32768.
+
+### Import behavior
+- Entry points are “从图片导入” and “从文件导入”.
+- Supported formats: JPEG, PNG, GIF, WebP, PDF, TXT, CSV, XLSX and DOCX.
+- Mixed image/document selection is allowed, up to five files total and 20MB per file.
+- Images are sent to `deepseek-flash`, which DeepSeek's official documentation confirms supports JPEG, PNG, GIF and WebP.
+- Documents prefer local text extraction. Empty or scanned PDFs are not saved as empty templates; the original file remains so the user can retry.
+
+### UI behavior
+- Remove the white inner boxes around kg, reps and RPE while retaining editable values.
+- Keep the action-note frame.
+- Align the numeric columns to shared baselines.
+- Completed set rows use a green row-level emphasis.
+- Plan-day picker uses a roomier fixed header and an independently scrolling list.

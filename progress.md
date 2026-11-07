@@ -2,68 +2,41 @@
 
 ## Session: 2026-11-07
 
-### Rebrand to powerbit
+### AI clarification and training UI refinement
 
-- **Status:** Complete
-- Actions taken:
-  - Confirmed the supplied icon artwork and exact requested product name.
-  - Chose to preserve data and update compatibility while replacing visible branding.
-  - Audited the 992×1058 RGBA source image and existing Android/Windows icon files.
-  - Confirmed all user-visible name references before applying the rename.
-  - Generated a transparent 1024 px master, Android legacy/round/adaptive icons and a 7-size Windows ICO.
-  - Updated the in-app title, Android label, Windows window and resource metadata, installer display branding, backup filename and documentation.
-  - Built and verified `powerbit` version `1.1.1+13`.
-- Files modified:
-  - `task_plan.md`
-  - `findings.md`
-  - `progress.md`
+- **Status:** complete
+- Added a shared clarification engine with up to 10 questions per round, one question at a time, yes/no, single, multiple and free-text answers.
+- Added editable question history, mandatory understanding summaries, local draft persistence and ten-question supplement handling.
+- Template import now supports JPEG, PNG, GIF, WebP, PDF, TXT, CSV, XLSX and DOCX, up to five files at 20MB each.
+- Images use `deepseek-flash` vision; PDF and Office files use local text extraction and retain empty/scanned files with an actionable warning.
+- Pending-plan AI revision now uses validated session patches, preserves schedule and untouched sessions, retries malformed JSON once and displays before/after set values.
+- Token ceilings are 8192 for clarification/summary, 16384 for template parsing and 32768 for plan generation/revision.
+- Workout set fields are borderless and aligned; completed sets use a green row with high-contrast values.
+- The manual plan-day picker now has a roomy fixed header and a separately scrolling list.
+- Replaced the app icon with the latest supplied artwork and rebuilt Android/Windows resources.
 
-### App-wide powerlifting redesign
+## Verification
 
-- **Status:** Complete
-- Actions taken:
-  - Defined the target lifter, core tasks and numeric/status-heavy content profile.
-  - Selected the Load Sheet visual concept, plate-coded palette, Barlow Condensed data type and Noto Sans SC body type.
-  - Bundled both fonts with their OFL license files.
-  - Added global theme tokens, adaptive page padding and reusable sleeve/load components.
-  - Redesigned home, plan, journal, profile and workout surfaces.
-  - Applied the design language to plan setup, preview, generated-plan confirmation, AI settings, templates, sync and backup.
-  - Added design-system tests for font assets, semantic colors, load-track rendering, navigation rail and a 390 px viewport.
-- Files modified:
-  - `pubspec.yaml`
-  - `assets/fonts/*`
-  - `lib/core/theme/app_theme.dart`
-  - `lib/core/design/load_system.dart`
-  - `lib/features/**`
-  - `test/design_system_test.dart`
-  - `test/widget_test.dart`
-
-### Previous task: unstarted plan detail
-
-- Replaced compressed set text with exercise cards and one row per planned set.
-- Built and verified `1.0.10+11`.
-
-## Test Results
-
-| Test | Expected | Actual | Status |
-|------|----------|--------|--------|
-| Planning validation | Valid phase/status structure | Valid, 10 phases | Passed |
-| Planned-set widget test | Every set appears as its own readable row | 4 tests passed | Passed |
-| Design-system and primary screens | Fonts, colors and phone layout pass | 15 targeted tests passed | Passed |
-| Flutter static analysis | No issues | No issues found after each major pass | Passed |
-| Full regression suite | All tests pass | 65 tests passed | Passed |
-| Android APK | Version 1.1.0, signed, fonts and SQLite present | Version code 12, v2 signature verified | Passed |
-| Windows installer | Version 1.1.0 installs and opens local database | File version 1.1.0+12 and database present | Passed |
-| Artifact checksums | SHA-256 values match | Both release files matched | Passed |
-| Branding tests | Icon dimensions and powerbit metadata | 67 total tests passed | Passed |
-| Windows branding | Installer, executable metadata and window title | `powerbit`, version `1.1.1+13`, responding | Passed |
+| Check | Result |
+|------|--------|
+| Dart formatting | Passed |
+| `flutter analyze` | Passed, no issues |
+| Full Flutter test suite | Passed, 80 tests |
+| Android release build | Passed |
+| Android APK signature | Passed, APK Signature Scheme v2 |
+| Android metadata | Version 1.2.0, versionCode 14, label powerbit |
+| Android native resources | SQLite and bundled fonts present |
+| Windows release build | Passed |
+| Windows installer | Passed |
+| Installed Windows runtime | Version 1.2.0+14, responding, title powerbit |
+| Existing local database after upgrade | Present |
+| SHA-256 checksums | Both release artifacts match |
 
 ## Error Log
 
-| Timestamp | Error | Attempt | Resolution |
-|-----------|-------|---------|------------|
-| 2026-11-07 | `dart format` was accidentally pointed at `pubspec.yaml` | 1 | Format Dart sources only; the YAML file was unchanged. |
-| 2026-11-07 | Profile test depended on combined `178 cm` text | 1 | Added a stable profile-card key and retained the data assertions. |
-| 2026-11-07 | Rest-timer test expected the previous white surface | 1 | Updated it to the intentional opaque chalk-white surface token. |
-| 2026-11-07 | Dialog cancel was 50 px while confirm was 54 px | 1 | Restored both dialog action types to a 54 px minimum height. |
-| 2026-11-07 | Computer Use approval timed out during live-window visual review | 1 | Did not bypass the system permission; relied on passing widget/layout tests and process-level launch verification. |
+| Timestamp | Error | Resolution |
+|-----------|-------|------------|
+| 2026-11-07 | `file_selector` required Windows Developer Mode | Removed the plugin and implemented native image/file multi-selection channels. |
+| 2026-11-07 | AI type `multiple` was parsed as single choice | Added the missing alias. |
+| 2026-11-07 | Manual-edit test could not find a lazily built button | Changed the test to scroll until the button was visible. |
+| 2026-11-07 | The plan-picker test scroll finder matched multiple scrollables | Scoped scrolling to the primary scrollable. |

@@ -1640,12 +1640,11 @@ class _WorkoutSetRow extends StatelessWidget {
     return Opacity(
       opacity: skipped ? 0.72 : 1,
       child: Container(
+        key: ValueKey('workout-set-row-$setIndex'),
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.fromLTRB(8, 9, 6, 9),
         decoration: BoxDecoration(
-          color: done
-              ? _WorkoutColors.success.withValues(alpha: 0.1)
-              : AppColors.surfaceMuted.withValues(alpha: 0.55),
+          color: done ? _WorkoutColors.success : AppColors.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: done ? _WorkoutColors.success : _WorkoutColors.line,
@@ -1661,7 +1660,7 @@ class _WorkoutSetRow extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: done
-                        ? _WorkoutColors.success
+                        ? Colors.white.withValues(alpha: 0.18)
                         : Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -1722,11 +1721,13 @@ class _WorkoutSetRow extends StatelessWidget {
                     style: IconButton.styleFrom(
                       backgroundColor: done || skipped
                           ? done
-                                ? _WorkoutColors.success
+                                ? Colors.white
                                 : _WorkoutColors.muted
                           : Colors.white,
                       foregroundColor: done || skipped
-                          ? Colors.white
+                          ? done
+                                ? _WorkoutColors.success
+                                : Colors.white
                           : _WorkoutColors.accent,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
@@ -1742,7 +1743,10 @@ class _WorkoutSetRow extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     visualDensity: VisualDensity.compact,
                     onPressed: onMenu,
-                    icon: const Icon(Icons.more_horiz),
+                    icon: Icon(
+                      Icons.more_horiz,
+                      color: done ? Colors.white70 : AppColors.ink,
+                    ),
                   ),
                 ),
               ],
@@ -1754,8 +1758,8 @@ class _WorkoutSetRow extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     set.note,
-                    style: const TextStyle(
-                      color: _WorkoutColors.muted,
+                    style: TextStyle(
+                      color: done ? Colors.white70 : _WorkoutColors.muted,
                       fontSize: 12,
                     ),
                   ),
@@ -1768,8 +1772,8 @@ class _WorkoutSetRow extends StatelessWidget {
                 child: Text(
                   '计划 ${_format(set.planned.weightKg)}kg × '
                   '${set.planned.reps} @${_format(set.planned.rpe)}',
-                  style: const TextStyle(
-                    color: _WorkoutColors.muted,
+                  style: TextStyle(
+                    color: done ? Colors.white70 : _WorkoutColors.muted,
                     fontSize: 11,
                   ),
                 ),
@@ -1809,64 +1813,58 @@ class _ActualNumberField extends StatelessWidget {
     return SizedBox(
       key: fieldKey,
       height: 70,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: accented ? _WorkoutColors.success : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.fade,
-                softWrap: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.fade,
+              softWrap: false,
+              style: TextStyle(
+                color: accented ? Colors.white : _WorkoutColors.muted,
+                fontSize: 11,
+                height: 1,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: IgnorePointer(
+              ignoring: !enabled,
+              child: TextFormField(
+                key: inputKey,
+                initialValue: value == value.roundToDouble()
+                    ? value.toInt().toString()
+                    : '$value',
+                readOnly: !enabled,
+                textAlignVertical: TextAlignVertical.center,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 style: TextStyle(
-                  color: accented ? Colors.white : _WorkoutColors.muted,
-                  fontSize: 11,
-                  height: 1,
-                  fontWeight: FontWeight.w700,
+                  fontFamily: 'BarlowCondensed',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: accented ? Colors.white : AppColors.ink,
                 ),
+                cursorColor: accented ? Colors.white : _WorkoutColors.accent,
+                decoration: const InputDecoration(
+                  filled: false,
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.fromLTRB(8, 2, 6, 8),
+                ),
+                onChanged: (text) {
+                  final parsed = double.tryParse(text);
+                  if (parsed != null) onChanged(parsed);
+                },
               ),
             ),
-            Expanded(
-              child: IgnorePointer(
-                ignoring: !enabled,
-                child: TextFormField(
-                  key: inputKey,
-                  initialValue: value == value.roundToDouble()
-                      ? value.toInt().toString()
-                      : '$value',
-                  readOnly: !enabled,
-                  textAlignVertical: TextAlignVertical.center,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  style: TextStyle(
-                    fontFamily: 'BarlowCondensed',
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: accented ? Colors.white : AppColors.ink,
-                  ),
-                  cursorColor: accented ? Colors.white : _WorkoutColors.accent,
-                  decoration: const InputDecoration(
-                    filled: false,
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.fromLTRB(8, 2, 6, 8),
-                  ),
-                  onChanged: (text) {
-                    final parsed = double.tryParse(text);
-                    if (parsed != null) onChanged(parsed);
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1893,67 +1891,61 @@ class _RpeField extends StatelessWidget {
     return SizedBox(
       key: fieldKey,
       height: 70,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: accented ? _WorkoutColors.success : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
-              child: Text(
-                'RPE',
-                style: TextStyle(
-                  color: accented ? Colors.white : _WorkoutColors.muted,
-                  fontSize: 11,
-                  height: 1,
-                  fontWeight: FontWeight.w700,
-                ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
+            child: Text(
+              'RPE',
+              style: TextStyle(
+                color: accented ? Colors.white : _WorkoutColors.muted,
+                fontSize: 11,
+                height: 1,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            Expanded(
-              child: IgnorePointer(
-                ignoring: !enabled,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<double>(
-                      value: normalized,
-                      isExpanded: true,
-                      isDense: true,
-                      iconSize: 16,
-                      icon: Icon(
-                        Icons.arrow_drop_down,
-                        size: 16,
-                        color: accented ? Colors.white : _WorkoutColors.muted,
-                      ),
-                      style: TextStyle(
-                        fontFamily: 'BarlowCondensed',
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: accented ? Colors.white : AppColors.ink,
-                      ),
-                      items: [
-                        for (var half = 10; half <= 20; half++)
-                          DropdownMenuItem(
-                            value: half / 2,
-                            child: Text(
-                              half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5',
-                            ),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (enabled && value != null) onChanged(value);
-                      },
+          ),
+          Expanded(
+            child: IgnorePointer(
+              ignoring: !enabled,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<double>(
+                    value: normalized,
+                    isExpanded: true,
+                    isDense: true,
+                    iconSize: 16,
+                    icon: Icon(
+                      Icons.arrow_drop_down,
+                      size: 16,
+                      color: accented ? Colors.white : _WorkoutColors.muted,
                     ),
+                    style: TextStyle(
+                      fontFamily: 'BarlowCondensed',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: accented ? Colors.white : AppColors.ink,
+                    ),
+                    items: [
+                      for (var half = 10; half <= 20; half++)
+                        DropdownMenuItem(
+                          value: half / 2,
+                          child: Text(
+                            half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5',
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (enabled && value != null) onChanged(value);
+                    },
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

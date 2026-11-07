@@ -486,6 +486,9 @@ void main() {
     expect(rpeRect.height, 70);
     expect(weightRect.top, repsRect.top);
     expect(repsRect.top, rpeRect.top);
+    expect(tester.widget<SizedBox>(weightField).child, isA<Column>());
+    expect(tester.widget<SizedBox>(repsField).child, isA<Column>());
+    expect(tester.widget<SizedBox>(rpeFieldSurface).child, isA<Column>());
 
     final metricLabels = [
       find.descendant(of: weightField, matching: find.text('kg')),
@@ -513,6 +516,13 @@ void main() {
     expect(record!.payload['exercises'], isA<List>());
     expect(record.payload['timerRunningSince'], isNotNull);
     expect(find.text('组间休息'), findsOneWidget);
+    final completedRow = tester.widget<Container>(
+      find.byKey(const ValueKey('workout-set-row-0')),
+    );
+    expect(
+      (completedRow.decoration! as BoxDecoration).color,
+      AppColors.plateGreen,
+    );
     final restSurface = tester.getSize(
       find.byKey(const ValueKey('rest-timer-surface')),
     );
