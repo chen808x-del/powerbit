@@ -17,6 +17,8 @@ class PlanPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final draft = ref.watch(planDraftProvider);
     final active = ref.watch(activePlanProvider);
+    final candidate = ref.watch(candidatePlanProvider);
+    final pendingPlan = candidate.value;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
       children: [
@@ -29,10 +31,21 @@ class PlanPage extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          active.value == null ? '当前没有执行中的计划' : '正在执行的训练计划',
+          pendingPlan != null
+              ? '有一份已生成计划等待确认'
+              : active.value == null
+              ? '当前没有执行中的计划'
+              : '正在执行的训练计划',
           style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.steel),
         ),
         const SizedBox(height: 28),
+        if (pendingPlan != null) ...[
+          _CandidatePlanCard(
+            plan: pendingPlan,
+            onContinue: () => context.push('/plan/generated'),
+          ),
+          const SizedBox(height: 16),
+        ],
         active.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, stackTrace) => Card(
@@ -42,20 +55,22 @@ class PlanPage extends ConsumerWidget {
             ),
           ),
           data: (plan) => plan == null
-              ? draft.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (error, stackTrace) => Text('读取草稿失败：$error'),
-                  data: (value) => value == null
-                      ? _NewPlanCard(
-                          onStart: () => _openPlanSetup(context, ref),
-                        )
-                      : _DraftCard(
-                          draft: value,
-                          onContinue: () => _openPlanSetup(context, ref),
-                          onDiscard: () => _discardDraft(context, ref),
-                        ),
-                )
+              ? pendingPlan != null
+                    ? const SizedBox.shrink()
+                    : draft.when(
+                        loading: () =>
+                            const Center(child: CircularProgressIndicator()),
+                        error: (error, stackTrace) => Text('读取草稿失败：$error'),
+                        data: (value) => value == null
+                            ? _NewPlanCard(
+                                onStart: () => _openPlanSetup(context, ref),
+                              )
+                            : _DraftCard(
+                                draft: value,
+                                onContinue: () => _openPlanSetup(context, ref),
+                                onDiscard: () => _discardDraft(context, ref),
+                              ),
+                      )
               : Column(
                   children: [
                     _ActivePlanCard(
@@ -63,7 +78,7 @@ class PlanPage extends ConsumerWidget {
                       onView: () => context.push('/plan/preview'),
                       onNewPlan: () => _startNewPlan(context, ref, plan),
                     ),
-                    if (draft.value != null) ...[
+                    if (pendingPlan == null && draft.value != null) ...[
                       const SizedBox(height: 16),
                       _DraftCard(
                         draft: draft.value!,
@@ -132,6 +147,61 @@ class PlanPage extends ConsumerWidget {
     if (await ensureAiConfigured(context, ref) && context.mounted) {
       context.push('/plan/setup');
     }
+  }
+}
+
+class _CandidatePlanCard extends StatelessWidget {
+  const _CandidatePlanCard({required this.plan, required this.onContinue});
+
+  final TrainingPlan plan;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.fact_check_outlined,
+                  color: AppColors.ember,
+                  size: 30,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '计划已生成，等待确认',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              plan.name,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${plan.weeks}周 · ${plan.sessions.length}次训练'
+              '${plan.scheduleMode.label.isEmpty ? '' : ' · ${plan.scheduleMode.label}'}',
+              style: const TextStyle(color: AppColors.steel),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(onPressed: onContinue, child: const Text('继续确认计划')),
+          ],
+        ),
+      ),
+    );
   }
 }
 

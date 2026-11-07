@@ -262,7 +262,68 @@ void main() {
     expect(find.text('深蹲'), findsOneWidget);
   });
 
+  testWidgets('returns to a generated plan draft after confirmation screen', (
+    tester,
+  ) async {
+    final start = DateTime.now().add(const Duration(days: 1));
+    final now = DateTime.now().toUtc();
+    final candidate = TrainingPlan(
+      id: 'candidate-persisted',
+      name: '待确认计划',
+      status: TrainingPlanStatus.pending,
+      weeks: 4,
+      startDate: start,
+      scheduleMode: PlanScheduleMode.interval,
+      trainingDaysPerWeek: 1,
+      trainingWeekdays: const {},
+      deloadEvery: null,
+      cycleSummary: '',
+      createdAt: now,
+      updatedAt: now,
+      sessions: [
+        PlanSession(
+          id: 'candidate-session',
+          week: 1,
+          date: start,
+          isDeload: false,
+          exercises: const [
+            PlanExercise(
+              id: 'candidate-squat',
+              name: '深蹲',
+              type: LiftType.squat,
+              sets: [PlannedSet(weightKg: 100, reps: 5, rpe: 8)],
+            ),
+          ],
+        ),
+      ],
+    );
+    database.putRecord(
+      id: 'candidate_plan',
+      kind: 'candidate_plan',
+      payload: candidate.toJson(),
+    );
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('计划').last);
+    await tester.pumpAndSettle();
+    expect(find.text('计划已生成，等待确认'), findsOneWidget);
+
+    await tester.tap(find.text('继续确认计划'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认训练计划'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+
+    expect(find.text('计划已生成，等待确认'), findsOneWidget);
+    expect(database.getRecord('candidate_plan'), isNotNull);
+  });
+
   testWidgets('starts today workout and saves a completed set', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final today = DateTime.now();
     final session = PlanSession(
       id: 'today-session',
@@ -307,12 +368,36 @@ void main() {
     await tester.tap(find.text('开始今天训练'));
     await tester.pumpAndSettle();
     expect(find.text('深蹲'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.check_circle_outline));
+
+    final rpeField = tester.widget<DropdownButton<double>>(
+      find
+          .byWidgetPredicate((widget) => widget is DropdownButton<double>)
+          .first,
+    );
+    expect(rpeField.value, 8);
+    expect(rpeField.items!.first.value, 5);
+    expect(rpeField.items!.last.value, 10);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
     await tester.pumpAndSettle();
 
     final record = database.getRecord('workout_today-session');
     expect(record, isNotNull);
     expect(record!.payload['exercises'], isA<List>());
+
+    expect(find.text('已完成'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, '完成'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, '跳过'));
+    await tester.pumpAndSettle();
+    expect(find.text('已跳过'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(FilledButton, '完成训练'));
     await tester.pumpAndSettle();

@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-06
-- Version: 1.0.2
-- Build: 3
+- Version: 1.0.3
+- Build: 4
 
 ## Automated verification
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Dart formatting | Passed, no changes |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 51 tests |
+| `flutter test` | Passed, 53 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
@@ -34,6 +34,10 @@
 - DeepSeek thinking-mode disablement, forced JSON output and truncated-output handling.
 - Long plans split into bounded AI batches.
 - Week expansion state remains stable while scrolling the generated-plan review.
+- Generated plan remains available as a draft after leaving the confirmation screen.
+- Dialog cancel and confirm actions use equal large touch targets.
+- Workout RPE uses 5.0-10.0 in 0.5 steps.
+- Completed and skipped sets can be returned to pending.
 - Historical volume and estimated 1RM calculations.
 - Cycle review unlock policy.
 - Real local HTTP pairing, synchronization and conflict detection.
@@ -60,8 +64,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.2.apk`
-- `dist/PowerliftingTracker-Setup-1.0.2.exe`
+- `dist/powerlifting-assistant-1.0.3.apk`
+- `dist/PowerliftingTracker-Setup-1.0.3.exe`
 
 ## Build commands
 

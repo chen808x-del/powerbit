@@ -126,6 +126,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
                   onComplete: (setIndex) =>
                       _completeSet(exerciseIndex, setIndex),
                   onSkip: (setIndex) => _skipSet(exerciseIndex, setIndex),
+                  onReset: (setIndex) => _resetSet(exerciseIndex, setIndex),
                   onSkipExercise: () => _skipExercise(exerciseIndex),
                   onAddSet: () => _addSet(exerciseIndex),
                 );
@@ -209,6 +210,15 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
       ],
     );
     _save(_workout!.copyWith(exercises: exercises));
+  }
+
+  void _resetSet(int exerciseIndex, int setIndex) {
+    final exercise = _workout!.exercises[exerciseIndex];
+    _updateSet(
+      exerciseIndex,
+      setIndex,
+      exercise.sets[setIndex].copyWith(status: SetStatus.pending),
+    );
   }
 
   void _addSet(int exerciseIndex) {
@@ -537,6 +547,7 @@ class _ExerciseCard extends StatelessWidget {
     required this.onSetChanged,
     required this.onComplete,
     required this.onSkip,
+    required this.onReset,
     required this.onSkipExercise,
     required this.onAddSet,
   });
@@ -545,6 +556,7 @@ class _ExerciseCard extends StatelessWidget {
   final void Function(int index, PerformedSet set) onSetChanged;
   final ValueChanged<int> onComplete;
   final ValueChanged<int> onSkip;
+  final ValueChanged<int> onReset;
   final VoidCallback onSkipExercise;
   final VoidCallback onAddSet;
 
@@ -582,6 +594,7 @@ class _ExerciseCard extends StatelessWidget {
                 onChanged: (value) => onSetChanged(index, value),
                 onComplete: () => onComplete(index),
                 onSkip: () => onSkip(index),
+                onReset: () => onReset(index),
               ),
             TextButton.icon(
               onPressed: onAddSet,
@@ -602,6 +615,7 @@ class _SetRow extends StatelessWidget {
     required this.onChanged,
     required this.onComplete,
     required this.onSkip,
+    required this.onReset,
   });
 
   final int index;
@@ -609,19 +623,25 @@ class _SetRow extends StatelessWidget {
   final ValueChanged<PerformedSet> onChanged;
   final VoidCallback onComplete;
   final VoidCallback onSkip;
+  final VoidCallback onReset;
 
   @override
   Widget build(BuildContext context) {
     final done = set.status == SetStatus.completed;
     final skipped = set.status == SetStatus.skipped;
     return Opacity(
-      opacity: skipped ? 0.5 : 1,
+      opacity: skipped ? 0.68 : 1,
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppColors.steel.withValues(alpha: 0.06),
           borderRadius: BorderRadius.circular(14),
+          border: done
+              ? Border.all(color: Colors.green.withValues(alpha: 0.45))
+              : skipped
+              ? Border.all(color: AppColors.steel.withValues(alpha: 0.35))
+              : null,
         ),
         child: Column(
           children: [
@@ -638,13 +658,14 @@ class _SetRow extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
-                  child: _ActualField(
+                  flex: 3,
+                  child: _ActualNumberField(
                     value: set.actualWeightKg ?? set.planned.weightKg,
-                    label: 'kg',
+                    label: '重量 kg',
                     enabled: !done && !skipped,
                     onChanged: (value) =>
                         onChanged(set.copyWith(actualWeightKg: value)),
@@ -652,7 +673,8 @@ class _SetRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _ActualField(
+                  flex: 2,
+                  child: _ActualNumberField(
                     value: (set.actualReps ?? set.planned.reps).toDouble(),
                     label: '次数',
                     enabled: !done && !skipped,
@@ -662,31 +684,61 @@ class _SetRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _ActualField(
+                  flex: 2,
+                  child: _RpeField(
                     value: set.actualRpe ?? set.planned.rpe,
-                    label: 'RPE',
                     enabled: !done && !skipped,
                     onChanged: (value) =>
                         onChanged(set.copyWith(actualRpe: value)),
                   ),
                 ),
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: done ? '已完成' : '完成本组',
-                  onPressed: done || skipped ? null : onComplete,
-                  icon: Icon(
-                    done ? Icons.check_circle : Icons.check_circle_outline,
-                    color: done ? Colors.green : AppColors.ember,
-                  ),
-                ),
-                IconButton(
-                  tooltip: '跳过',
-                  onPressed: done || skipped ? null : onSkip,
-                  icon: const Icon(Icons.redo, size: 20),
-                ),
               ],
             ),
-            if (skipped) const Text('已跳过'),
+            const SizedBox(height: 10),
+            if (done || skipped)
+              Row(
+                children: [
+                  Icon(
+                    done ? Icons.check_circle : Icons.redo,
+                    size: 20,
+                    color: done ? Colors.green : AppColors.steel,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    done ? '已完成' : '已跳过',
+                    style: TextStyle(
+                      color: done ? Colors.green : AppColors.steel,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    onPressed: onReset,
+                    icon: const Icon(Icons.undo, size: 18),
+                    label: const Text('取消'),
+                  ),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onSkip,
+                      icon: const Icon(Icons.redo, size: 18),
+                      label: const Text('跳过'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: onComplete,
+                      icon: const Icon(Icons.check, size: 18),
+                      label: const Text('完成'),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       ),
@@ -697,8 +749,8 @@ class _SetRow extends StatelessWidget {
       value == value.roundToDouble() ? value.toInt().toString() : '$value';
 }
 
-class _ActualField extends StatelessWidget {
-  const _ActualField({
+class _ActualNumberField extends StatelessWidget {
+  const _ActualNumberField({
     required this.value,
     required this.label,
     required this.enabled,
@@ -718,11 +770,58 @@ class _ActualField extends StatelessWidget {
           : '$value',
       enabled: enabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(labelText: label, isDense: true),
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 13,
+        ),
+      ),
       onChanged: (text) {
         final parsed = double.tryParse(text);
         if (parsed != null) onChanged(parsed);
       },
+    );
+  }
+}
+
+class _RpeField extends StatelessWidget {
+  const _RpeField({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final double value;
+  final bool enabled;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = ((value * 2).round() / 2).clamp(5.0, 10.0);
+    return DropdownButtonFormField<double>(
+      initialValue: normalized,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'RPE',
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+      ),
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      items: [
+        for (var half = 10; half <= 20; half++)
+          DropdownMenuItem(
+            value: half / 2,
+            child: Text(half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5'),
+          ),
+      ],
+      onChanged: enabled
+          ? (value) {
+              if (value != null) onChanged(value);
+            }
+          : null,
     );
   }
 }

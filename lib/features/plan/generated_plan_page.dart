@@ -26,7 +26,14 @@ class _GeneratedPlanPageState extends ConsumerState<GeneratedPlanPage> {
   Widget build(BuildContext context) {
     final candidate = ref.watch(candidatePlanProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('确认训练计划')),
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: '退出并保留草稿',
+          onPressed: () => context.go('/plan'),
+          icon: const Icon(Icons.arrow_back),
+        ),
+        title: const Text('确认训练计划'),
+      ),
       body: candidate.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => Center(child: Text('读取计划失败：$error')),
