@@ -106,3 +106,22 @@ Navigation: a loaded bottom rail with one highlighted plate
 - Added adaptive page padding capped at 760 px on desktop.
 - Primary pages now use colored sleeve rails, dark load-sheet anchors and plate-coded completion/rest/error states.
 - Plan setup uses the load track as its step indicator; the new navigation bar uses the same segmented language for the active section.
+
+## 2026-11-07 Rebrand brief
+
+### Supplied icon
+- The source is a square app icon with a black rounded-square field.
+- The lower-left contains three diagonal plate bars in white, blue and red.
+- A white upward arrow rises through the center, with a sharp white performance line on the right.
+- The icon already carries the Load Sheet brand language, so it can be used without visual redrawing.
+
+### Naming decision
+- User-visible product name: `powerbit`.
+- Preserve existing application data paths and internal executable identifiers where changing them would risk data or update compatibility.
+- Update window title, Android app label, in-app title, installer display name, shortcuts and release artifact names.
+
+### Asset audit
+- Supplied image: 992×1058 RGBA PNG with an opaque white background outside the rounded black artwork.
+- Android currently uses legacy `48/72/96/144/192` launcher PNGs and has no adaptive-icon resources.
+- Windows uses a single `windows/runner/resources/app_icon.ico`.
+- Visible brand references exist in Flutter title, home header, Android label, Windows window title/version resource, installer name and release documentation.

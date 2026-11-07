@@ -24,7 +24,7 @@ class HomePage extends ConsumerWidget {
       padding: appPagePadding(context),
       children: [
         AppPageHeader(
-          title: '力量举助手',
+          title: 'powerbit',
           subtitle: DateFormat('M月d日 EEEE').format(DateTime.now()),
         ),
         const SizedBox(height: 24),

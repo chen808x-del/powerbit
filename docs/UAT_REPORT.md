@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
 - Date: 2026-11-07
-- Version: 1.1.0
-- Build: 12
+- Version: 1.1.1
+- Build: 13
 
 ## Automated verification
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Dart formatting | Passed; all Dart sources formatted |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 65 tests |
+| `flutter test` | Passed, 67 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
@@ -20,7 +20,9 @@
 | Bundled SQLite native libraries | Passed; Android ARMv7/ARM64/x86_64 and Windows DLL present |
 | Bundled design fonts | Passed; Noto Sans SC and Barlow Condensed assets present |
 | APK signature verification | Passed with APK Signature Scheme v2; personal sideload certificate is the Android debug signer |
-| APK package metadata | Passed; package and Chinese app label present |
+| APK package metadata | Passed; package ID retained and `powerbit` app label present |
+| Launcher icon assets | Passed; legacy, round and adaptive Android icons generated from the supplied artwork |
+| Windows icon resources | Passed; multi-size ICO used by the executable and installer |
 
 ## Automated coverage highlights
 
@@ -63,6 +65,9 @@
 - Primary navigation, home, plan, journal, profile and workout screens use the new visual hierarchy.
 - Plan setup, preview, AI settings, templates, sync, backup and editor screens adopt the same responsive design language.
 - Motion is limited to functional progress fills, navigation state and workout interactions, with reduced-motion support.
+- The product is branded as `powerbit` across the in-app title, Android label, Windows window and installer.
+- Android legacy, round and adaptive launcher icons use the supplied artwork.
+- Windows executable resources and installer use a multi-resolution version of the supplied icon.
 - Cycle review unlock policy.
 - Real local HTTP pairing, synchronization and conflict detection.
 - Conflict resolution logic.
@@ -92,8 +97,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.1.0.apk`
-- `dist/PowerliftingTracker-Setup-1.1.0.exe`
+- `dist/powerbit-1.1.1.apk`
+- `dist/powerbit-Setup-1.1.1.exe`
 
 ## Build commands
 

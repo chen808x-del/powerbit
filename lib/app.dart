@@ -37,7 +37,7 @@ class _PowerliftingAppState extends State<PowerliftingApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: '力量举助手',
+      title: 'powerbit',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,

@@ -2,9 +2,25 @@
 
 ## Session: 2026-11-07
 
+### Rebrand to powerbit
+
+- **Status:** Complete
+- Actions taken:
+  - Confirmed the supplied icon artwork and exact requested product name.
+  - Chose to preserve data and update compatibility while replacing visible branding.
+  - Audited the 992×1058 RGBA source image and existing Android/Windows icon files.
+  - Confirmed all user-visible name references before applying the rename.
+  - Generated a transparent 1024 px master, Android legacy/round/adaptive icons and a 7-size Windows ICO.
+  - Updated the in-app title, Android label, Windows window and resource metadata, installer display branding, backup filename and documentation.
+  - Built and verified `powerbit` version `1.1.1+13`.
+- Files modified:
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+
 ### App-wide powerlifting redesign
 
-- **Status:** Phase 9 in progress
+- **Status:** Complete
 - Actions taken:
   - Defined the target lifter, core tasks and numeric/status-heavy content profile.
   - Selected the Load Sheet visual concept, plate-coded palette, Barlow Condensed data type and Noto Sans SC body type.
@@ -39,6 +55,8 @@
 | Android APK | Version 1.1.0, signed, fonts and SQLite present | Version code 12, v2 signature verified | Passed |
 | Windows installer | Version 1.1.0 installs and opens local database | File version 1.1.0+12 and database present | Passed |
 | Artifact checksums | SHA-256 values match | Both release files matched | Passed |
+| Branding tests | Icon dimensions and powerbit metadata | 67 total tests passed | Passed |
+| Windows branding | Installer, executable metadata and window title | `powerbit`, version `1.1.1+13`, responding | Passed |
 
 ## Error Log
 

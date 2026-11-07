@@ -47,7 +47,7 @@ void main() {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('力量举助手'), findsOneWidget);
+    expect(find.text('powerbit'), findsOneWidget);
     expect(find.text('还没有训练计划'), findsOneWidget);
     expect(find.text('制定计划'), findsOneWidget);
   });

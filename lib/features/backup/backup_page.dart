@@ -115,7 +115,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     try {
       final bytes = await _service.createBackupBytes();
       final fileName =
-          '力量举备份_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.zip';
+          'powerbit备份_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.zip';
       final path = await ref
           .read(filePickerServiceProvider)
           .saveBackup(fileName: fileName, bytes: bytes);

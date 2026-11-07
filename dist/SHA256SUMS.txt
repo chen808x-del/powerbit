@@ -1,2 +1,2 @@
-9b1dae5935d071ee7e13cc8a91e82a3cdb0099e26e474b43446b0501e269cd99  powerlifting-assistant-1.1.0.apk
-704365e2c14de709138384eaf16bcae90ca4d048e21db29710a413c0cdb3d7da  PowerliftingTracker-Setup-1.1.0.exe
+dffbc8e7577a4cc74f83905ba9ba9dbafd572a7343b55704df0959d2157a4b33  powerbit-1.1.1.apk
+8b8906148e2f6df77deb9c020d307ad26a5848e46f0e2c47d5b87a7414dfc8f2  powerbit-Setup-1.1.1.exe

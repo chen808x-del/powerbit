@@ -1,13 +1,13 @@
-# Task Plan: App-wide powerlifting visual redesign
+# Task Plan: Rebrand to powerbit with supplied icon
 
 ## Goal
-Redesign the whole app with a distinctive plate-and-load-sheet visual system while preserving every existing feature and workflow.
+Replace the application brand with `powerbit` and apply the supplied black, red, blue and white icon across Android and Windows while preserving all data, routes and functionality.
 
 ## Next Step
-Run final release validation and record delivery artifacts.
+Review final diff and record the completed powerbit release artifacts.
 
 ## Current Phase
-Phase 10
+Phase 12
 
 ## Phases
 
@@ -70,6 +70,24 @@ Phase 10
 - [x] Build, verify and package Android and Windows releases
 - **Status:** complete
 
+### Phase 11: Brand Asset & Name Audit
+- [x] Identify Android and Windows icon assets
+- [x] Find all user-visible application-name references
+- [x] Decide how to preserve existing user data and installation identity
+- **Status:** complete
+
+### Phase 12: Icon Generation & Branding
+- [x] Generate platform-specific launcher and executable icons
+- [x] Rename visible app, window, installer and package labels to powerbit
+- [x] Update tests and release documentation
+- **Status:** complete
+
+### Phase 13: Verification & Packaging
+- [x] Verify icon dimensions and platform packaging
+- [x] Run full tests and static analysis
+- [x] Build, install-check and package Android and Windows releases
+- **Status:** complete
+
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
@@ -79,6 +97,8 @@ Phase 10
 | Replace warm cream/terracotta styling with a plate-coded load-sheet system | The old palette is a generic AI-design tell and does not express the subject deeply. |
 | Use plate colors as semantic status colors | Blue, red, yellow and green then carry real powerlifting meaning instead of decorating unrelated UI. |
 | Keep the navigation model unchanged | Existing routes, state and tests remain intact while the visual shell is replaced. |
+| Keep the internal Windows executable and data directory stable | Existing users retain training data and upgrade behavior; the visible product becomes powerbit. |
+| Use the supplied artwork without redrawing it | Preserves the user's chosen brand mark across Android and Windows. |
 
 ## Errors Encountered
 | Error | Resolution |
