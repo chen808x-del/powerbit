@@ -7,6 +7,7 @@ import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
 import '../workout/workout_log.dart';
 import '../workout/workout_repository.dart';
+import 'body_parts.dart';
 import 'journal_detail_page.dart';
 import 'training_stats_view.dart';
 
@@ -20,7 +21,7 @@ class JournalPage extends StatelessWidget {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 2),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
@@ -35,6 +36,12 @@ class JournalPage extends StatelessWidget {
               Tab(text: '历史'),
               Tab(text: '统计'),
             ],
+            indicatorSize: TabBarIndicatorSize.label,
+            labelStyle: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+            unselectedLabelStyle: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const Expanded(
             child: TabBarView(children: [HistoryView(), TrainingStatsView()]),
@@ -63,7 +70,7 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, stackTrace) => Center(child: Text('读取历史失败：$error')),
       data: (items) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           _CalendarHeader(
             month: _month,
@@ -73,8 +80,16 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
             onNext: () => setState(
               () => _month = DateTime(_month.year, _month.month + 1),
             ),
+            onCurrentMonth: DateUtils.isSameMonth(_month, DateTime.now())
+                ? null
+                : () => setState(
+                    () => _month = DateTime(
+                      DateTime.now().year,
+                      DateTime.now().month,
+                    ),
+                  ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           _MonthCalendar(
             month: _month,
             workouts: items,
@@ -88,9 +103,9 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
               );
             },
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           const _Legend(),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           _RecentWorkouts(workouts: items),
         ],
       ),
@@ -103,25 +118,46 @@ class _CalendarHeader extends StatelessWidget {
     required this.month,
     required this.onPrevious,
     required this.onNext,
+    required this.onCurrentMonth,
   });
 
   final DateTime month;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
+  final VoidCallback? onCurrentMonth;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
       children: [
-        IconButton(onPressed: onPrevious, icon: const Icon(Icons.chevron_left)),
-        Expanded(
-          child: Text(
-            DateFormat('yyyy年M月').format(month),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-          ),
+        Row(
+          children: [
+            IconButton(
+              onPressed: onPrevious,
+              icon: const Icon(Icons.chevron_left, size: 30),
+            ),
+            Expanded(
+              child: Text(
+                DateFormat('yyyy年M月').format(month),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onNext,
+              icon: const Icon(Icons.chevron_right, size: 30),
+            ),
+          ],
         ),
-        IconButton(onPressed: onNext, icon: const Icon(Icons.chevron_right)),
+        if (onCurrentMonth != null)
+          TextButton.icon(
+            onPressed: onCurrentMonth,
+            icon: const Icon(Icons.arrow_back, size: 18),
+            label: const Text('回到本月'),
+          ),
       ],
     );
   }
@@ -159,25 +195,29 @@ class _MonthCalendar extends StatelessWidget {
             for (final day in ['一', '二', '三', '四', '五', '六', '日'])
               Expanded(
                 child: Center(
-                  child: Text(
-                    day,
-                    style: const TextStyle(
-                      color: AppColors.steel,
-                      fontSize: 12,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      day,
+                      style: const TextStyle(
+                        color: AppColors.steel,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
               ),
           ],
         ),
-        const SizedBox(height: 8),
+        const Divider(height: 1),
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: leading + days,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 7,
-            mainAxisExtent: 54,
+            mainAxisExtent: 94,
           ),
           itemBuilder: (context, index) {
             if (index < leading) return const SizedBox.shrink();
@@ -191,32 +231,24 @@ class _MonthCalendar extends StatelessWidget {
               onTap: workout == null && session == null
                   ? null
                   : () => onDayTap(date, workout),
-              child: Container(
-                margin: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: isToday
-                      ? Border.all(color: AppColors.ember, width: 1.5)
-                      : null,
-                ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       '$day',
                       style: TextStyle(
+                        fontSize: 16,
                         fontWeight: isToday ? FontWeight.w900 : FontWeight.w500,
+                        color: isToday ? AppColors.ember : null,
                       ),
                     ),
+                    const SizedBox(height: 3),
                     if (workout != null || session != null)
-                      Container(
-                        width: 7,
-                        height: 7,
-                        margin: const EdgeInsets.only(top: 4),
-                        decoration: BoxDecoration(
-                          color: _stateColor(workout, session, date),
-                          shape: BoxShape.circle,
-                        ),
+                      _DayStatus(
+                        workout: workout,
+                        session: session,
+                        date: date,
                       ),
                   ],
                 ),
@@ -227,15 +259,112 @@ class _MonthCalendar extends StatelessWidget {
       ],
     );
   }
+}
 
-  Color _stateColor(WorkoutLog? workout, PlanSession? session, DateTime date) {
-    if (workout?.status == WorkoutStatus.completed) return Colors.green;
-    if (workout?.status == WorkoutStatus.inProgress) return Colors.orange;
-    if (session?.isSkipped == true) return AppColors.steel;
-    if (session != null && date.isBefore(dateOnly(DateTime.now()))) {
-      return Colors.red;
-    }
-    return AppColors.ember;
+class _DayStatus extends StatelessWidget {
+  const _DayStatus({
+    required this.workout,
+    required this.session,
+    required this.date,
+  });
+
+  final WorkoutLog? workout;
+  final PlanSession? session;
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) {
+    final dayKey = '${date.year}-${date.month}-${date.day}';
+    final completed = workout?.status == WorkoutStatus.completed;
+    final inProgress = workout?.status == WorkoutStatus.inProgress;
+    final volume = completed || inProgress ? workoutVolume(workout!) : null;
+    final parts = workout != null
+        ? BodyParts.forWorkout(workout!)
+        : session == null
+        ? const <String>[]
+        : BodyParts.forPlanSession(session!);
+    final missed =
+        !completed &&
+        !inProgress &&
+        session != null &&
+        date.isBefore(
+          DateTime(
+            DateTime.now().year,
+            DateTime.now().month,
+            DateTime.now().day,
+          ),
+        );
+
+    return Expanded(
+      child: Column(
+        children: [
+          if (completed || inProgress)
+            Container(
+              key: ValueKey('calendar-volume-$dayKey'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              decoration: BoxDecoration(
+                color: inProgress
+                    ? AppColors.ember.withValues(alpha: 0.55)
+                    : AppColors.ember,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                inProgress ? '进行中' : '${volume!.round()}',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            )
+          else if (missed)
+            const Text(
+              '未完成',
+              style: TextStyle(
+                color: Colors.redAccent,
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          else if (session != null)
+            Text(
+              '计划',
+              style: TextStyle(
+                color: AppColors.ember.withValues(alpha: 0.75),
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          if (completed || inProgress) const SizedBox(height: 2),
+          for (final part in parts.take(2))
+            Container(
+              key: ValueKey('calendar-part-$dayKey-$part'),
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 2),
+              padding: const EdgeInsets.symmetric(vertical: 1),
+              decoration: BoxDecoration(
+                color: completed || inProgress
+                    ? AppColors.ink
+                    : AppColors.steel.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                part,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -245,13 +374,13 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Wrap(
-      spacing: 16,
+      spacing: 14,
       runSpacing: 8,
       children: [
-        _LegendItem(color: Colors.green, label: '已完成'),
-        _LegendItem(color: Colors.orange, label: '进行中'),
-        _LegendItem(color: Colors.red, label: '未完成'),
-        _LegendItem(color: AppColors.ember, label: '计划日'),
+        _LegendItem(color: AppColors.ember, label: '已完成容量'),
+        _LegendItem(color: AppColors.ember, label: '进行中'),
+        _LegendItem(color: Colors.redAccent, label: '未完成'),
+        _LegendItem(color: AppColors.steel, label: '计划部位'),
       ],
     );
   }
@@ -274,7 +403,10 @@ class _LegendItem extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(color: AppColors.steel)),
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.steel, fontSize: 12),
+        ),
       ],
     );
   }
@@ -315,12 +447,12 @@ class _RecentWorkouts extends StatelessWidget {
                     ),
                   ),
                 ),
-                title: Text(DateFormat('M月d日 · EEEE').format(workout.date)),
+                title: Text(
+                  '${DateFormat('M月d日').format(workout.date)} · '
+                  '${workoutVolume(workout).round()} kg',
+                ),
                 subtitle: Text(
-                  workout.exercises
-                      .where((exercise) => exercise.planned)
-                      .map((exercise) => exercise.name)
-                      .join(' · '),
+                  BodyParts.forWorkout(workout).join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -336,6 +468,3 @@ class _RecentWorkouts extends StatelessWidget {
 }
 
 String _dateKey(DateTime date) => '${date.year}-${date.month}-${date.day}';
-
-DateTime dateOnly(DateTime value) =>
-    DateTime(value.year, value.month, value.day);

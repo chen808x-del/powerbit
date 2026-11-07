@@ -45,7 +45,7 @@ class BackupService {
   const BackupService(this.database);
 
   static const schemaVersion = 1;
-  static const appVersion = '1.0.7';
+  static const appVersion = '1.0.9';
   static const manifestName = 'manifest.json';
   static const dataName = 'data.json';
   static const attachmentPrefix = 'attachments/';

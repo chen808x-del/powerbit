@@ -1648,8 +1648,8 @@ class _WorkoutSetRow extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 28,
-                  height: 46,
+                  width: 36,
+                  height: 70,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -1667,6 +1667,8 @@ class _WorkoutSetRow extends StatelessWidget {
                 Expanded(
                   flex: 3,
                   child: _ActualNumberField(
+                    fieldKey: ValueKey('weight-field-$setIndex'),
+                    inputKey: ValueKey('weight-input-$setIndex'),
                     value: set.actualWeightKg ?? set.planned.weightKg,
                     label: 'kg',
                     enabled: !done && !skipped,
@@ -1679,6 +1681,8 @@ class _WorkoutSetRow extends StatelessWidget {
                 Expanded(
                   flex: 2,
                   child: _ActualNumberField(
+                    fieldKey: ValueKey('reps-field-$setIndex'),
+                    inputKey: ValueKey('reps-input-$setIndex'),
                     value: (set.actualReps ?? set.planned.reps).toDouble(),
                     label: '次',
                     enabled: !done && !skipped,
@@ -1689,8 +1693,9 @@ class _WorkoutSetRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Expanded(
-                  flex: 2,
+                  flex: 3,
                   child: _RpeField(
+                    fieldKey: ValueKey('rpe-field-$setIndex'),
                     value: set.actualRpe ?? set.planned.rpe,
                     enabled: !done && !skipped,
                     accented: done,
@@ -1701,7 +1706,7 @@ class _WorkoutSetRow extends StatelessWidget {
                 const SizedBox(width: 4),
                 SizedBox(
                   width: 40,
-                  height: 46,
+                  height: 70,
                   child: IconButton.filled(
                     padding: EdgeInsets.zero,
                     style: IconButton.styleFrom(
@@ -1770,6 +1775,8 @@ class _WorkoutSetRow extends StatelessWidget {
 
 class _ActualNumberField extends StatelessWidget {
   const _ActualNumberField({
+    required this.fieldKey,
+    required this.inputKey,
     required this.value,
     required this.label,
     required this.enabled,
@@ -1777,6 +1784,8 @@ class _ActualNumberField extends StatelessWidget {
     required this.onChanged,
   });
 
+  final Key fieldKey;
+  final Key inputKey;
   final double value;
   final String label;
   final bool enabled;
@@ -1785,49 +1794,81 @@ class _ActualNumberField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
-      initialValue: value == value.roundToDouble()
-          ? value.toInt().toString()
-          : '$value',
-      enabled: true,
-      readOnly: !enabled,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        color: accented ? Colors.white : AppColors.ink,
-      ),
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        filled: true,
-        fillColor: accented ? _WorkoutColors.blue : Colors.white,
-        labelStyle: TextStyle(
-          color: accented ? Colors.white : _WorkoutColors.muted,
-          fontSize: 10,
+    return SizedBox(
+      key: fieldKey,
+      height: 70,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: accented ? _WorkoutColors.accent : Colors.white,
+          borderRadius: BorderRadius.circular(12),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide.none,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.fade,
+                softWrap: false,
+                style: TextStyle(
+                  color: accented ? Colors.white : _WorkoutColors.muted,
+                  fontSize: 11,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Expanded(
+              child: IgnorePointer(
+                ignoring: !enabled,
+                child: TextFormField(
+                  key: inputKey,
+                  initialValue: value == value.roundToDouble()
+                      ? value.toInt().toString()
+                      : '$value',
+                  readOnly: !enabled,
+                  textAlignVertical: TextAlignVertical.center,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: accented ? Colors.white : AppColors.ink,
+                  ),
+                  cursorColor: accented ? Colors.white : _WorkoutColors.accent,
+                  decoration: const InputDecoration(
+                    filled: false,
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.fromLTRB(8, 2, 6, 8),
+                  ),
+                  onChanged: (text) {
+                    final parsed = double.tryParse(text);
+                    if (parsed != null) onChanged(parsed);
+                  },
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-      onChanged: (text) {
-        final parsed = double.tryParse(text);
-        if (parsed != null) onChanged(parsed);
-      },
     );
   }
 }
 
 class _RpeField extends StatelessWidget {
   const _RpeField({
+    required this.fieldKey,
     required this.value,
     required this.enabled,
     this.accented = false,
     required this.onChanged,
   });
 
+  final Key fieldKey;
   final double value;
   final bool enabled;
   final bool accented;
@@ -1836,50 +1877,69 @@ class _RpeField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalized = ((value * 2).round() / 2).clamp(5.0, 10.0);
-    return IgnorePointer(
-      ignoring: !enabled,
-      child: DropdownButtonFormField<double>(
-        initialValue: normalized,
-        isExpanded: true,
-        iconSize: 16,
-        icon: const Icon(Icons.arrow_drop_down, size: 16),
-        decoration: InputDecoration(
-          labelText: 'RPE',
-          isDense: true,
-          filled: true,
-          fillColor: accented ? _WorkoutColors.blue : Colors.white,
-          labelStyle: TextStyle(
-            color: accented ? Colors.white : _WorkoutColors.muted,
-            fontSize: 10,
-          ),
-          contentPadding: const EdgeInsets.only(
-            left: 6,
-            right: 0,
-            top: 12,
-            bottom: 12,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
+    return SizedBox(
+      key: fieldKey,
+      height: 70,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: accented ? _WorkoutColors.accent : Colors.white,
+          borderRadius: BorderRadius.circular(12),
         ),
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: accented ? Colors.white : AppColors.ink,
-        ),
-        items: [
-          for (var half = 10; half <= 20; half++)
-            DropdownMenuItem(
-              value: half / 2,
-              child: Text(half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 5, 4, 0),
+              child: Text(
+                'RPE',
+                style: TextStyle(
+                  color: accented ? Colors.white : _WorkoutColors.muted,
+                  fontSize: 11,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-        ],
-        onChanged: (value) {
-          if (enabled) {
-            if (value != null) onChanged(value);
-          }
-        },
+            Expanded(
+              child: IgnorePointer(
+                ignoring: !enabled,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<double>(
+                      value: normalized,
+                      isExpanded: true,
+                      isDense: true,
+                      iconSize: 16,
+                      icon: Icon(
+                        Icons.arrow_drop_down,
+                        size: 16,
+                        color: accented ? Colors.white : _WorkoutColors.muted,
+                      ),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: accented ? Colors.white : AppColors.ink,
+                      ),
+                      items: [
+                        for (var half = 10; half <= 20; half++)
+                          DropdownMenuItem(
+                            value: half / 2,
+                            child: Text(
+                              half.isEven ? '${half ~/ 2}' : '${half ~/ 2}.5',
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (enabled && value != null) onChanged(value);
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

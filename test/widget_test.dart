@@ -445,8 +445,30 @@ void main() {
       database.getRecord('workout_today-session')!.payload['timerRunningSince'],
       isNull,
     );
-    await tester.tap(find.widgetWithText(TextFormField, 'kg'));
-    await tester.enterText(find.widgetWithText(TextFormField, 'kg'), '105');
+    final weightField = find.byKey(const ValueKey('weight-field-0'));
+    final repsField = find.byKey(const ValueKey('reps-field-0'));
+    final rpeFieldSurface = find.byKey(const ValueKey('rpe-field-0'));
+
+    final weightRect = tester.getRect(weightField);
+    final repsRect = tester.getRect(repsField);
+    final rpeRect = tester.getRect(rpeFieldSurface);
+    expect(weightRect.height, 70);
+    expect(repsRect.height, 70);
+    expect(rpeRect.height, 70);
+    expect(weightRect.top, repsRect.top);
+    expect(repsRect.top, rpeRect.top);
+
+    final metricLabels = [
+      find.descendant(of: weightField, matching: find.text('kg')),
+      find.descendant(of: repsField, matching: find.text('次')),
+      find.descendant(of: rpeFieldSurface, matching: find.text('RPE')),
+    ];
+    for (final label in metricLabels) {
+      expect(tester.getTopLeft(label).dy, weightRect.top + 5);
+    }
+
+    await tester.tap(find.byKey(const ValueKey('weight-input-0')));
+    await tester.enterText(find.byKey(const ValueKey('weight-input-0')), '105');
     await tester.pump();
     await tester.tap(find.byIcon(Icons.more_horiz));
     await tester.pumpAndSettle();

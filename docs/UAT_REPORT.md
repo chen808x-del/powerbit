@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
-- Date: 2026-11-06
-- Version: 1.0.7
-- Build: 8
+- Date: 2026-11-07
+- Version: 1.0.9
+- Build: 10
 
 ## Automated verification
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Dart formatting | Passed, no changes |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 56 tests |
+| `flutter test` | Passed, 59 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
@@ -47,10 +47,15 @@
 - Opening workout menus dismisses the text-input keyboard.
 - Rest countdown uses an opaque 70-pixel control to avoid obscuring nearby values.
 - Completed-set fields retain readable labels and values on the accent background.
+- kg, reps and RPE use equal-height aligned tiles with labels inside each field.
+- Opening settings or set menus dismisses active text-field focus.
 - Dialog cancel and confirm actions use equal large touch targets.
 - Workout RPE uses 5.0-10.0 in 0.5 steps.
 - Completed and skipped sets can be returned to pending.
 - Historical volume and estimated 1RM calculations.
+- History calendar displays completed training volume and trained body parts.
+- Skipped and unfinished sets are excluded from workout and exercise volume.
+- Training detail shows total volume, duration, completed/skipped set states and plan comparison.
 - Cycle review unlock policy.
 - Real local HTTP pairing, synchronization and conflict detection.
 - Conflict resolution logic.
@@ -76,8 +81,8 @@ These items do not change the implemented acceptance criteria. They are environm
 
 ## Release artifacts
 
-- `dist/powerlifting-assistant-1.0.7.apk`
-- `dist/PowerliftingTracker-Setup-1.0.7.exe`
+- `dist/powerlifting-assistant-1.0.9.apk`
+- `dist/PowerliftingTracker-Setup-1.0.9.exe`
 
 ## Build commands
 

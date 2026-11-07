@@ -1,0 +1,201 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:powerlifting_tracker/core/storage/local_database.dart';
+import 'package:powerlifting_tracker/core/theme/app_theme.dart';
+import 'package:powerlifting_tracker/features/journal/body_parts.dart';
+import 'package:powerlifting_tracker/features/journal/journal_detail_page.dart';
+import 'package:powerlifting_tracker/features/journal/journal_page.dart';
+import 'package:powerlifting_tracker/features/plan/training_plan.dart';
+import 'package:powerlifting_tracker/features/workout/workout_log.dart';
+import 'package:powerlifting_tracker/features/workout/workout_repository.dart';
+
+void main() {
+  test('counts completed volume only and maps primary lifts to body parts', () {
+    final workout = _workout(
+      exercises: [
+        _exercise(
+          name: '深蹲',
+          type: LiftType.squat,
+          sets: [
+            _set(100, 5, 8, status: SetStatus.completed),
+            _set(180, 5, 9, status: SetStatus.skipped),
+            _set(220, 5, 10),
+          ],
+        ),
+        _exercise(
+          name: '杠铃卧推',
+          type: LiftType.bench,
+          sets: [_set(80, 5, 8, status: SetStatus.completed)],
+        ),
+        _exercise(
+          name: '传统硬拉',
+          type: LiftType.deadlift,
+          sets: [
+            PerformedSet(
+              planned: const PlannedSet(weightKg: 180, reps: 3, rpe: 9),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    expect(workoutVolume(workout), 900);
+    expect(exerciseVolume(workout.exercises.first), 500);
+    expect(BodyParts.forWorkout(workout), ['腿', '胸', '背']);
+    expect(BodyParts.forExercise('绳索二头弯举', LiftType.accessory), '二头');
+    expect(BodyParts.forExercise('窄距卧推', LiftType.accessory), '胸');
+  });
+
+  testWidgets('calendar shows completed volume and trained body parts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = LocalDatabase.inMemory();
+    addTearDown(database.close);
+    final today = DateTime.now();
+    final workout = _workout(
+      date: today,
+      exercises: [
+        _exercise(
+          name: '深蹲',
+          type: LiftType.squat,
+          sets: [
+            _set(100, 5, 8, status: SetStatus.completed),
+            _set(200, 5, 9, status: SetStatus.skipped),
+          ],
+        ),
+      ],
+    );
+    database.putRecord(
+      id: workout.id,
+      kind: WorkoutRepository.recordKind,
+      payload: workout.toJson(),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(database)],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: JournalPage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final dayKey = '${today.year}-${today.month}-${today.day}';
+    expect(find.byKey(ValueKey('calendar-volume-$dayKey')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('calendar-volume-$dayKey')),
+        matching: find.text('500'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(ValueKey('calendar-part-$dayKey-腿')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'workout detail excludes skipped and unfinished sets from volume',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final database = LocalDatabase.inMemory();
+      addTearDown(database.close);
+      final date = DateTime.now();
+      final workout = _workout(
+        date: date,
+        elapsedSeconds: 5580,
+        exercises: [
+          _exercise(
+            name: '深蹲',
+            type: LiftType.squat,
+            sets: [
+              _set(100, 5, 8, status: SetStatus.completed),
+              _set(180, 5, 9, status: SetStatus.skipped),
+              _set(220, 5, 10),
+            ],
+          ),
+        ],
+      );
+      database.putRecord(
+        id: workout.id,
+        kind: WorkoutRepository.recordKind,
+        payload: workout.toJson(),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(database)],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: JournalDetailPage(date: date, workoutId: workout.id),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('500 kg'), findsOneWidget);
+      expect(find.text('完成容量 · 1小时33分钟'), findsOneWidget);
+      expect(find.text('腿'), findsOneWidget);
+      expect(find.text('500 容量'), findsOneWidget);
+      expect(find.textContaining('100 kg × 5 次 · RPE 8'), findsOneWidget);
+      expect(find.text('跳过本组'), findsOneWidget);
+      expect(find.textContaining('220 kg × 5 次 · RPE 10'), findsOneWidget);
+      expect(find.textContaining('1500'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+WorkoutLog _workout({
+  DateTime? date,
+  required List<PerformedExercise> exercises,
+  int elapsedSeconds = 0,
+}) {
+  final workoutDate = date ?? DateTime(2026, 11, 7);
+  return WorkoutLog(
+    id: 'journal-workout',
+    planId: 'plan',
+    sessionId: 'session',
+    date: workoutDate,
+    status: WorkoutStatus.completed,
+    startedAt: workoutDate,
+    completedAt: workoutDate.add(const Duration(minutes: 45)),
+    elapsedSeconds: elapsedSeconds,
+    exercises: exercises,
+    feeling: WorkoutFeeling.medium,
+  );
+}
+
+PerformedExercise _exercise({
+  required String name,
+  required LiftType type,
+  required List<PerformedSet> sets,
+}) {
+  return PerformedExercise(id: type.name, name: name, type: type, sets: sets);
+}
+
+PerformedSet _set(
+  double weight,
+  int reps,
+  double rpe, {
+  SetStatus status = SetStatus.pending,
+}) {
+  return PerformedSet(
+    planned: PlannedSet(weightKg: weight, reps: reps, rpe: rpe),
+    actualWeightKg: status == SetStatus.completed ? weight : null,
+    actualReps: status == SetStatus.completed ? reps : null,
+    actualRpe: status == SetStatus.completed ? rpe : null,
+    status: status,
+  );
+}
