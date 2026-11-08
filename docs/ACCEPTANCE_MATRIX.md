@@ -1,6 +1,6 @@
 # Acceptance Matrix
 
-The source of truth is `PRD.md` section 10, AC-01 through AC-74.
+The source of truth is `PRD.md` section 10, AC-01 through AC-80.
 
 | Milestone | Acceptance coverage |
 | --- | --- |
@@ -15,6 +15,7 @@ The source of truth is `PRD.md` section 10, AC-01 through AC-74.
 | M8 | AC-54 through AC-58 |
 | M9 | Full AC-01 through AC-63 regression |
 | M10 | AC-64 through AC-74: journal day actions, rest-day training entry, statistics counting rule, same-day multi-training home entries, workout exit and completion entry, navigation contrast, plan page heading and calendar density |
+| M11 | AC-75 through AC-80: day-aware header action, date-first status colours, draggable and enlarged rest ring, in-app keypad, keypad set actions, warm-up and drop-set counting |
 
 Tests may be added or strengthened. Acceptance criteria may not be removed or
 weakened to obtain a passing build.

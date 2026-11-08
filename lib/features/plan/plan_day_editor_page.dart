@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/design/load_system.dart';
+import '../../core/format/weight_unit.dart';
+import '../../core/format/weight_unit_provider.dart';
+import '../../core/theme/app_theme.dart';
+import '../workout/workout_keypad.dart';
 import 'plan_repository.dart';
 import 'training_plan.dart';
 
@@ -25,12 +29,17 @@ class PlanDayEditorPage extends ConsumerStatefulWidget {
 class _PlanDayEditorPageState extends ConsumerState<PlanDayEditorPage> {
   late PlanSession _session;
   bool _saving = false;
+  _PlanTarget? _target;
+  String _buffer = '';
+  bool _fresh = false;
 
   bool get _locked =>
       !widget.candidate &&
       !_session.date.isAfter(
         DateTime.now().subtract(const Duration(seconds: 1)),
       );
+
+  WeightUnit get _unit => ref.watch(weightUnitProvider);
 
   @override
   void initState() {
@@ -44,6 +53,15 @@ class _PlanDayEditorPageState extends ConsumerState<PlanDayEditorPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(_locked ? '训练内容' : '修改训练日')),
+      bottomNavigationBar: _target == null || _locked
+          ? null
+          : NumericKeypad(
+              unitLabel: _target!.field == _PlanField.rpe ? 'RPE' : _unit.label,
+              onDigit: _appendDigit,
+              onDecimal: _appendDecimal,
+              onBackspace: _backspace,
+              onDone: _closeKeypad,
+            ),
       body: ListView(
         padding: appPagePadding(context),
         children: [
@@ -58,7 +76,12 @@ class _PlanDayEditorPageState extends ConsumerState<PlanDayEditorPage> {
             _ExerciseEditor(
               exercise: _session.exercises[index],
               index: index,
+              unit: _unit,
               locked: _locked,
+              activeTarget: _target,
+              editBuffer: _buffer,
+              onSelectValue: (setIndex, field) =>
+                  _selectValue(index, setIndex, field),
               onChanged: (exercise) {
                 final exercises = [..._session.exercises];
                 exercises[index] = exercise;
@@ -213,13 +236,128 @@ class _PlanDayEditorPageState extends ConsumerState<PlanDayEditorPage> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  void _selectValue(int exerciseIndex, int setIndex, _PlanField field) {
+    if (_target != null) _applyBuffer();
+    final set = _session.exercises[exerciseIndex].sets[setIndex];
+    setState(() {
+      _target = _PlanTarget(
+        exerciseIndex: exerciseIndex,
+        setIndex: setIndex,
+        field: field,
+      );
+      _buffer = switch (field) {
+        _PlanField.weight => formatWeightValue(set.weightKg, _unit),
+        _PlanField.reps => '${set.reps}',
+        _PlanField.rpe => _trimRpe(set.rpe),
+      };
+      _fresh = true;
+    });
+  }
+
+  void _appendDigit(String digit) {
+    if (_target == null) return;
+    setState(() {
+      if (_fresh) {
+        _buffer = digit;
+        _fresh = false;
+      } else {
+        _buffer = _buffer == '0' ? digit : '$_buffer$digit';
+      }
+      _applyBuffer();
+    });
+  }
+
+  void _appendDecimal() {
+    if (_target == null || _buffer.contains('.')) return;
+    setState(() {
+      _buffer = _fresh || _buffer.isEmpty ? '0.' : '$_buffer.';
+      _fresh = false;
+    });
+  }
+
+  void _backspace() {
+    if (_target == null) return;
+    setState(() {
+      if (_fresh) {
+        _buffer = '';
+        _fresh = false;
+      } else if (_buffer.isNotEmpty) {
+        _buffer = _buffer.substring(0, _buffer.length - 1);
+      }
+      _applyBuffer();
+    });
+  }
+
+  void _applyBuffer() {
+    final target = _target;
+    if (target == null) return;
+    final typed = double.tryParse(_buffer);
+    if (typed == null) return;
+    final exercise = _session.exercises[target.exerciseIndex];
+    final sets = [...exercise.sets];
+    final current = sets[target.setIndex];
+    sets[target.setIndex] = switch (target.field) {
+      _PlanField.weight => PlannedSet(
+        weightKg: typedWeightToKilograms(typed, _unit),
+        reps: current.reps,
+        rpe: current.rpe,
+      ),
+      _PlanField.reps => PlannedSet(
+        weightKg: current.weightKg,
+        reps: typed.round(),
+        rpe: current.rpe,
+      ),
+      _PlanField.rpe => PlannedSet(
+        weightKg: current.weightKg,
+        reps: current.reps,
+        rpe: typed.clamp(1, 10).toDouble(),
+      ),
+    };
+    final exercises = [..._session.exercises];
+    exercises[target.exerciseIndex] = exercise.copyWith(sets: sets);
+    setState(() => _session = _session.copyWith(exercises: exercises));
+  }
+
+  void _closeKeypad() {
+    _applyBuffer();
+    setState(() {
+      _target = null;
+      _buffer = '';
+      _fresh = false;
+    });
+  }
 }
+
+enum _PlanField { weight, reps, rpe }
+
+class _PlanTarget {
+  const _PlanTarget({
+    required this.exerciseIndex,
+    required this.setIndex,
+    required this.field,
+  });
+
+  final int exerciseIndex;
+  final int setIndex;
+  final _PlanField field;
+
+  bool matches(int exercise, int set, _PlanField value) =>
+      exerciseIndex == exercise && setIndex == set && field == value;
+}
+
+String _trimRpe(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : '$value';
 
 class _ExerciseEditor extends StatelessWidget {
   const _ExerciseEditor({
     required this.exercise,
     required this.index,
+    required this.unit,
     required this.locked,
+    required this.activeTarget,
+    required this.editBuffer,
+    required this.onSelectValue,
     required this.onChanged,
     required this.onDelete,
     required this.onMoveUp,
@@ -228,7 +366,11 @@ class _ExerciseEditor extends StatelessWidget {
 
   final PlanExercise exercise;
   final int index;
+  final WeightUnit unit;
   final bool locked;
+  final _PlanTarget? activeTarget;
+  final String editBuffer;
+  final void Function(int setIndex, _PlanField field) onSelectValue;
   final ValueChanged<PlanExercise> onChanged;
   final VoidCallback onDelete;
   final VoidCallback? onMoveUp;
@@ -280,56 +422,59 @@ class _ExerciseEditor extends StatelessWidget {
                   children: [
                     SizedBox(width: 30, child: Text('${setIndex + 1}')),
                     Expanded(
-                      child: _NumberField(
+                      child: _PlanValueCell(
                         key: ValueKey('weight-${exercise.id}-$setIndex'),
-                        value: exercise.sets[setIndex].weightKg,
-                        label: 'kg',
+                        label: unit.label,
+                        value: formatWeightValue(
+                          exercise.sets[setIndex].weightKg,
+                          unit,
+                        ),
+                        active:
+                            activeTarget?.matches(
+                              index,
+                              setIndex,
+                              _PlanField.weight,
+                            ) ??
+                            false,
+                        editBuffer: editBuffer,
                         enabled: !locked,
-                        onChanged: (value) {
-                          final sets = [...exercise.sets];
-                          sets[setIndex] = PlannedSet(
-                            weightKg: value,
-                            reps: sets[setIndex].reps,
-                            rpe: sets[setIndex].rpe,
-                          );
-                          onChanged(exercise.copyWith(sets: sets));
-                        },
+                        onTap: () => onSelectValue(setIndex, _PlanField.weight),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _NumberField(
+                      child: _PlanValueCell(
                         key: ValueKey('reps-${exercise.id}-$setIndex'),
-                        value: exercise.sets[setIndex].reps.toDouble(),
                         label: '次数',
+                        value: '${exercise.sets[setIndex].reps}',
+                        active:
+                            activeTarget?.matches(
+                              index,
+                              setIndex,
+                              _PlanField.reps,
+                            ) ??
+                            false,
+                        editBuffer: editBuffer,
                         enabled: !locked,
-                        onChanged: (value) {
-                          final sets = [...exercise.sets];
-                          sets[setIndex] = PlannedSet(
-                            weightKg: sets[setIndex].weightKg,
-                            reps: value.round(),
-                            rpe: sets[setIndex].rpe,
-                          );
-                          onChanged(exercise.copyWith(sets: sets));
-                        },
+                        onTap: () => onSelectValue(setIndex, _PlanField.reps),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _NumberField(
+                      child: _PlanValueCell(
                         key: ValueKey('rpe-${exercise.id}-$setIndex'),
-                        value: exercise.sets[setIndex].rpe,
                         label: 'RPE',
+                        value: _trimRpe(exercise.sets[setIndex].rpe),
+                        active:
+                            activeTarget?.matches(
+                              index,
+                              setIndex,
+                              _PlanField.rpe,
+                            ) ??
+                            false,
+                        editBuffer: editBuffer,
                         enabled: !locked,
-                        onChanged: (value) {
-                          final sets = [...exercise.sets];
-                          sets[setIndex] = PlannedSet(
-                            weightKg: sets[setIndex].weightKg,
-                            reps: sets[setIndex].reps,
-                            rpe: value,
-                          );
-                          onChanged(exercise.copyWith(sets: sets));
-                        },
+                        onTap: () => onSelectValue(setIndex, _PlanField.rpe),
                       ),
                     ),
                     if (!locked)
@@ -361,33 +506,58 @@ class _ExerciseEditor extends StatelessWidget {
   }
 }
 
-class _NumberField extends StatelessWidget {
-  const _NumberField({
+class _PlanValueCell extends StatelessWidget {
+  const _PlanValueCell({
     super.key,
-    required this.value,
     required this.label,
+    required this.value,
+    required this.active,
+    required this.editBuffer,
     required this.enabled,
-    required this.onChanged,
+    required this.onTap,
   });
 
-  final double value;
   final String label;
+  final String value;
+  final bool active;
+  final String editBuffer;
   final bool enabled;
-  final ValueChanged<double> onChanged;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
-      initialValue: value == value.roundToDouble()
-          ? value.toInt().toString()
-          : value.toString(),
-      enabled: enabled,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(labelText: label, isDense: true),
-      onChanged: (text) {
-        final parsed = double.tryParse(text);
-        if (parsed != null) onChanged(parsed);
-      },
+    final text = active ? editBuffer : value;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: enabled ? onTap : null,
+      child: Container(
+        height: 58,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? AppColors.surface : AppColors.chalk,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: active ? AppColors.plateBlue : AppColors.surfaceMuted,
+            width: active ? 1.6 : 1,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: AppType.dataSmall.copyWith(color: AppColors.steel),
+            ),
+            Text(
+              text.isEmpty ? '0' : text,
+              style: AppType.data.copyWith(
+                color: active ? AppColors.plateBlue : AppColors.carbon,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

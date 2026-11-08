@@ -1,8 +1,8 @@
 # UAT and Verification Report
 
-- Date: 2026-11-07
-- Version: 1.2.6
-- Build: 20
+- Date: 2026-11-08
+- Version: 1.2.7
+- Build: 21
 
 ## Automated verification
 
@@ -10,18 +10,18 @@
 | --- | --- |
 | Dart formatting | Passed; all Dart sources formatted |
 | `flutter analyze` | Passed, no issues |
-| `flutter test` | Passed, 112 tests |
+| `flutter test` | Passed, 127 tests |
 | Windows Release build | Passed |
 | Android Release build | Passed |
 | Windows Release runtime launch | Passed; process remained running |
 | Windows installer | Passed; silent per-user install and installed-app launch |
 | Windows first-run database creation | Passed; local SQLite database created |
-| Windows 1.2.6 upgrade | Passed; the uninstall entry reports 1.2.6 and the installed app launches against the existing database |
+| Windows 1.2.7 upgrade | Passed; the uninstall entry reports 1.2.7 and the installed app launches against the existing database |
 | Windows automatic recovery point | Passed |
 | Bundled SQLite native libraries | Passed; Android ARMv7/ARM64/x86_64 and Windows DLL present |
 | Bundled design fonts | Passed; Noto Sans SC and Barlow Condensed assets present |
 | APK signature verification | Passed with APK Signature Scheme v2; personal sideload certificate is the Android debug signer |
-| APK package metadata | Passed; version 1.2.6, versionCode 20, package ID retained and `powerbit` app label present |
+| APK package metadata | Passed; version 1.2.7, versionCode 21, package ID retained and `powerbit` app label present |
 | Launcher icon assets | Passed; legacy, round and adaptive Android icons generated from the supplied artwork |
 | Windows icon resources | Passed; multi-size ICO used by the executable and installer |
 | Template/document extraction | Passed for TXT, CSV, DOCX, XLSX and PDF fixtures |
@@ -37,6 +37,13 @@
 | Bottom navigation contrast | Passed; the selected label uses plate blue in both themes and differs from the page background |
 | Plan page heading | Passed; the status line drops the rail and matches the `计划库` font size, weight and colour |
 | Journal calendar density | Passed; row height is 76 px, dates and body-part chips stay legible without overlap |
+| Workout header by day | Passed; today's unfinished workout offers `完成`, today's finished workout and any other day offer `返回` |
+| Date-first workout status | Passed; past days read completed, future days not completed, today follows the completion tick |
+| App keypad instead of the phone keyboard | Passed; tapping a weight, reps or RPE cell opens the in-app keypad and the system keyboard stays hidden |
+| Keypad set actions | Passed; `热身组` marks the row with `热`, `递减组` adds child rows, `加一组` duplicates the set with its drop sets, `一键改 ↑/↓` copies weight, reps and RPE to the neighbouring set |
+| Warm-up and drop-set counting | Passed; warm-ups are excluded from `已完成 X / Y 组`, volume and 1RM, drop sets add volume only |
+| Rest bubble drag and overlay | Passed; the bubble drags inside the overview area and taps into an enlarged overlay in the app palette, closing it keeps the countdown |
+| Weight unit preference | Passed; the keypad and `我的 → 训练偏好` switch kg/lb, values persist under `weight_unit` and storage stays in kg |
 
 ## Automated coverage highlights
 
@@ -98,6 +105,13 @@
 - Journal-day menus provide edit and copy-to-date actions for completed and planned training days.
 - Copy preserves exercise values but clears notes, feelings, completion and skipped states; conflicts support overwrite, another session or cancel.
 - The product is branded as `powerbit` across the in-app title, Android label, Windows window and installer.
+- The workout header decides between `完成` and `返回` from the session date and the completion tick, so a past or future day never finishes a workout.
+- Status colours come from the date first: past training days read green completed, future records read grey, and today's record follows the tick.
+- Set editing runs on the in-app keypad on the workout page and the plan editor; no system keyboard appears while editing sets.
+- The keypad marks warm-up sets, nests drop sets under their parent set, duplicates sets together with their drop sets, copies weight/reps/RPE to the neighbouring set and switches the display unit.
+- Warm-up sets are excluded from the set counter, volume and estimated 1RM; drop sets add volume but not set count.
+- The rest bubble can be dragged inside the overview area and opens an enlarged plate-blue overlay without stopping the countdown.
+- Weights remain stored in kilograms while the interface follows a persisted kg/lb preference accessible from the keypad and the profile page.
 - Android legacy, round and adaptive launcher icons use the supplied artwork.
 - Windows executable resources and installer use a multi-resolution version of the supplied icon.
 - Cycle review unlock policy.
@@ -114,7 +128,7 @@ The following checks require resources not present in the current environment:
    - APK build, signature and metadata checks pass.
    - No physical Android device is connected.
    - The local Android emulator remains offline because the Windows host lacks a usable hypervisor driver. Installing that driver requires administrator approval.
-   - The Android 15 OnePlus image-picker crash fix requires a final smoke test with the new `1.2.6` APK on the user's phone.
+   - The Android 15 OnePlus image-picker crash fix requires a final smoke test with the new `1.2.7` APK on the user's phone.
 2. Live AI provider smoke test.
    - Request/response behavior is covered with a mock HTTP service.
    - No user API Key or service endpoint was supplied for a live call.
@@ -123,21 +137,21 @@ The following checks require resources not present in the current environment:
    - A final pass on one physical Android phone and one Windows computer remains necessary to confirm the local firewall/router configuration.
 4. Pixel-level live-window visual review.
    - The Windows app installs, launches, remains running and opens the existing local database.
-   - Automated widget tests cover a 390 px phone viewport and primary screens, and rendered screenshots are reviewed for home, plan, journal and workout.
+   - Automated widget tests cover a 390 px phone viewport and primary screens, and rendered screenshots are reviewed for home, plan, journal, workout, the app keypad, drop sets and the enlarged rest overlay.
    - Computer Use visual inspection was blocked by the Windows automation approval timeout; it was not bypassed.
 
 These items do not change the implemented acceptance criteria. They are environment-level execution checks.
 
 ## Release artifacts
 
-- `dist/powerbit-1.2.6.apk`
-- `dist/powerbit-Setup-1.2.6.exe`
+- `dist/powerbit-1.2.7.apk`
+- `dist/powerbit-Setup-1.2.7.exe`
 
 SHA-256:
 
 ```text
-5A5CA508A1C928A33FD44AD813066F4F42DF013B13DE87BE72B4CCC7A44638CB  powerbit-1.2.6.apk
-26E3423D22AEACB43C5342C45BCA5B0D579B92873642EBAF42E1BF75617BC1F9  powerbit-Setup-1.2.6.exe
+9C4197CD984743117B616CDF4939F977C3B59CF7E06B2B3D9CDD5B018C32C867  powerbit-1.2.7.apk
+A62F60EE7451E68FF33D4E39E151942AD395163D169EDB41963790307D8CAAD1  powerbit-Setup-1.2.7.exe
 ```
 
 ## Build commands

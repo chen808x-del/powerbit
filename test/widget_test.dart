@@ -625,6 +625,7 @@ void main() {
     expect(find.text('深蹲'), findsOneWidget);
     expect(find.text('组间休息'), findsNothing);
     expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(const ValueKey('workout-keypad')), findsNothing);
 
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
@@ -683,7 +684,8 @@ void main() {
       find.byKey(const ValueKey('rpe-value-0')),
     ].map((finder) => tester.getRect(finder)).toList();
     expect(valueSlots.map((rect) => rect.top).toSet(), hasLength(1));
-    expect(valueSlots.every((rect) => rect.height == 30), isTrue);
+    expect(valueSlots.map((rect) => rect.height).toSet(), hasLength(1));
+    expect(valueSlots.first.height, greaterThanOrEqualTo(24));
     for (var index = 0; index < valueSlots.length; index++) {
       final fieldRect = [weightRect, repsRect, rpeRect][index];
       expect(valueSlots[index].center.dx, closeTo(fieldRect.center.dx, 0.1));
@@ -708,14 +710,20 @@ void main() {
     expect(find.text('8.5'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byKey(const ValueKey('weight-input-0')));
-    await tester.enterText(find.byKey(const ValueKey('weight-input-0')), '105');
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.tap(find.byKey(const ValueKey('weight-field-0')));
     await tester.pumpAndSettle();
+    final keypad = find.byKey(const ValueKey('workout-keypad'));
+    expect(keypad, findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
-    await tester.tapAt(const Offset(12, 100));
+    for (final digit in ['1', '0', '5']) {
+      await tester.tap(find.descendant(of: keypad, matching: find.text(digit)));
+      await tester.pump();
+    }
+    await tester.tap(find.descendant(of: keypad, matching: find.text('收起')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('workout-keypad')), findsNothing);
+    expect(find.text('105'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
 
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
@@ -794,7 +802,7 @@ void main() {
     expect(completed.payload['feeling'], 'medium');
   });
 
-  testWidgets('the header back button saves and leaves the session open', (
+  testWidgets('the header offers 完成 today and asks before finishing', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -845,39 +853,31 @@ void main() {
     await tester.tap(find.text('开始今天训练'));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(FilledButton, '返回'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, '完成'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '完成'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '返回'), findsNothing);
     expect(find.text('最小化'), findsOneWidget);
     expect(find.text('加动作'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, '返回'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('训练进行中'), findsOneWidget);
-    expect(
-      database.getRecord('workout_finish-session')!.payload['status'],
-      'inProgress',
-    );
-
-    await tester.tap(find.text('返回训练'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('设置'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('结束训练'));
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
     await tester.pumpAndSettle();
     expect(find.text('完成训练？'), findsOneWidget);
     expect(find.textContaining('还有 1 个组未完成'), findsOneWidget);
 
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, '完成'), findsOneWidget);
     expect(
       database.getRecord('workout_finish-session')!.payload['status'],
       'inProgress',
     );
 
-    await tester.tap(find.text('设置'));
+    await tester.tap(find.text('最小化'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('结束训练'));
+    expect(find.text('训练进行中'), findsOneWidget);
+    await tester.tap(find.text('返回训练'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '完成训练'));
     await tester.pumpAndSettle();
@@ -993,6 +993,40 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('2026年11月'), findsOneWidget);
     expect(database.listByKind('workout_log'), hasLength(1));
+  });
+
+  testWidgets('the profile page switches the weight unit and stores it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('我的'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final switchFinder = find.byKey(const ValueKey('weight-unit-switch'));
+    await tester.scrollUntilVisible(
+      switchFinder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(database.getSetting('weight_unit'), isNot('lb'));
+    await tester.tap(
+      find.descendant(of: switchFinder, matching: find.text('lb')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(database.getSetting('weight_unit'), 'lb');
+    expect(tester.takeException(), isNull);
   });
 }
 

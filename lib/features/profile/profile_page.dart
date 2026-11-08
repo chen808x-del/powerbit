@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/design/load_system.dart';
+import '../../core/format/weight_unit.dart';
+import '../../core/format/weight_unit_provider.dart';
 import '../../core/theme/app_theme.dart';
 import 'profile_repository.dart';
 import 'user_profile.dart';
@@ -13,6 +15,7 @@ class ProfilePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(profileProvider);
+    final unit = ref.watch(weightUnitProvider);
     return ListView(
       padding: appPagePadding(context),
       children: [
@@ -54,6 +57,51 @@ class ProfilePage extends ConsumerWidget {
                 subtitle: '导入图片、表格或文字计划',
                 onTap: () => context.push('/profile/templates'),
                 color: AppColors.plateGreen,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        Text('训练偏好', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        SleeveSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.straighten,
+                color: AppColors.plateBlue,
+                size: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '重量单位',
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      '输入与统计按所选单位显示，数据仍以 kg 保存',
+                      style: TextStyle(color: AppColors.steel, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              SegmentedButton<WeightUnit>(
+                key: const ValueKey('weight-unit-switch'),
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: WeightUnit.kg, label: Text('kg')),
+                  ButtonSegment(value: WeightUnit.lb, label: Text('lb')),
+                ],
+                selected: {unit},
+                onSelectionChanged: (selection) => ref
+                    .read(weightUnitProvider.notifier)
+                    .setUnit(selection.first),
               ),
             ],
           ),

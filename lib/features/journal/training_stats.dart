@@ -25,12 +25,14 @@ abstract final class TrainingStats {
       for (final exercise in workout.exercises.where(
         (exercise) => exercise.type == lift,
       )) {
-        for (final set in exercise.sets.where((set) => set.isPerformed)) {
+        for (final set in exercise.sets.where(
+          (set) => set.isPerformed && set.isWorking,
+        )) {
           final weight = set.actualWeightKg ?? set.planned.weightKg;
           final reps = set.actualReps ?? set.planned.reps;
           final rpe = set.actualRpe ?? set.planned.rpe;
           if (weight <= 0 || reps <= 0) continue;
-          volume += weight * reps;
+          volume += set.volume;
           final estimate = estimateOneRepMax(
             weightKg: weight,
             reps: reps,

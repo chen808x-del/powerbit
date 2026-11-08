@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
+import '../workout/workout_day_status.dart';
 import '../workout/workout_log.dart';
 import '../workout/workout_repository.dart';
 import 'body_parts.dart';
@@ -133,7 +134,7 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
               for (final workout in workouts)
                 ListTile(
                   leading: Icon(
-                    workout.status == WorkoutStatus.completed
+                    workoutDayStatus(workout) == WorkoutDayStatus.completed
                         ? Icons.check_circle_outline
                         : Icons.timelapse,
                   ),
@@ -335,8 +336,10 @@ class _DayStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dayKey = '${date.year}-${date.month}-${date.day}';
-    final completed = workout?.status == WorkoutStatus.completed;
-    final inProgress = workout?.status == WorkoutStatus.inProgress;
+    final status = workout == null ? null : workoutDayStatus(workout!);
+    final completed = status == WorkoutDayStatus.completed;
+    final inProgress = status == WorkoutDayStatus.inProgress;
+    final notCompleted = status == WorkoutDayStatus.notCompleted;
     final volume = completed || inProgress ? workoutVolume(workout!) : null;
     final parts = workout != null
         ? BodyParts.forWorkout(workout!)
@@ -344,8 +347,7 @@ class _DayStatus extends StatelessWidget {
         ? const <String>[]
         : BodyParts.forPlanSession(session!);
     final missed =
-        !completed &&
-        !inProgress &&
+        workout == null &&
         session != null &&
         date.isBefore(
           DateTime(
@@ -382,6 +384,15 @@ class _DayStatus extends StatelessWidget {
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
                 ),
+              ),
+            )
+          else if (notCompleted)
+            const Text(
+              '未完成',
+              style: TextStyle(
+                color: AppColors.steel,
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
               ),
             )
           else if (missed)

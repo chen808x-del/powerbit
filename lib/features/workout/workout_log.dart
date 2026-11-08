@@ -14,6 +14,53 @@ extension WorkoutFeelingLabel on WorkoutFeeling {
   };
 }
 
+/// One drop set hanging off a working set.
+///
+/// Drop sets are edited like a small set of their own but never counted as a
+/// working set: they add volume, not set count.
+class PerformedDropSet {
+  const PerformedDropSet({
+    required this.id,
+    this.weightKg,
+    this.reps,
+    this.done = false,
+  });
+
+  final String id;
+  final double? weightKg;
+  final int? reps;
+  final bool done;
+
+  bool get hasValues => weightKg != null && reps != null;
+
+  double get volume => (weightKg ?? 0) * (reps ?? 0);
+
+  PerformedDropSet copyWith({double? weightKg, int? reps, bool? done}) {
+    return PerformedDropSet(
+      id: id,
+      weightKg: weightKg ?? this.weightKg,
+      reps: reps ?? this.reps,
+      done: done ?? this.done,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'weightKg': weightKg,
+    'reps': reps,
+    'done': done,
+  };
+
+  factory PerformedDropSet.fromJson(Map<String, dynamic> json) {
+    return PerformedDropSet(
+      id: json['id'] as String,
+      weightKg: (json['weightKg'] as num?)?.toDouble(),
+      reps: (json['reps'] as num?)?.toInt(),
+      done: json['done'] as bool? ?? false,
+    );
+  }
+}
+
 class PerformedSet {
   const PerformedSet({
     required this.planned,
@@ -23,6 +70,8 @@ class PerformedSet {
     this.status = SetStatus.pending,
     this.wasAdded = false,
     this.note = '',
+    this.isWarmup = false,
+    this.dropSets = const [],
   });
 
   final PlannedSet planned;
@@ -32,6 +81,26 @@ class PerformedSet {
   final SetStatus status;
   final bool wasAdded;
   final String note;
+
+  /// Warm-up sets are logged like a set but never count towards set totals or
+  /// volume.
+  final bool isWarmup;
+
+  /// Drop sets that belong to this working set.
+  final List<PerformedDropSet> dropSets;
+
+  /// Whether this set counts as a working set for set totals and PRs.
+  bool get isWorking => !isWarmup;
+
+  /// Volume of this set including its drop sets, ignoring warm-ups.
+  double get volume {
+    if (isWarmup) return 0;
+    final working = isPerformed ? (actualWeightKg ?? 0) * (actualReps ?? 0) : 0;
+    return working +
+        dropSets
+            .where((drop) => drop.hasValues)
+            .fold<double>(0, (total, drop) => total + drop.volume);
+  }
 
   /// Whether this set counts as performed training work.
   ///
@@ -51,6 +120,8 @@ class PerformedSet {
     SetStatus? status,
     bool? wasAdded,
     String? note,
+    bool? isWarmup,
+    List<PerformedDropSet>? dropSets,
   }) {
     return PerformedSet(
       planned: planned ?? this.planned,
@@ -60,6 +131,8 @@ class PerformedSet {
       status: status ?? this.status,
       wasAdded: wasAdded ?? this.wasAdded,
       note: note ?? this.note,
+      isWarmup: isWarmup ?? this.isWarmup,
+      dropSets: dropSets ?? this.dropSets,
     );
   }
 
@@ -71,6 +144,8 @@ class PerformedSet {
     'status': status.name,
     'wasAdded': wasAdded,
     'note': note,
+    'isWarmup': isWarmup,
+    'dropSets': dropSets.map((item) => item.toJson()).toList(),
   };
 
   factory PerformedSet.fromJson(Map<String, dynamic> json) {
@@ -82,6 +157,12 @@ class PerformedSet {
       status: SetStatus.values.byName(json['status'] as String),
       wasAdded: json['wasAdded'] as bool? ?? false,
       note: json['note'] as String? ?? '',
+      isWarmup: json['isWarmup'] as bool? ?? false,
+      dropSets: ((json['dropSets'] as List?) ?? const [])
+          .map(
+            (item) => PerformedDropSet.fromJson(item as Map<String, dynamic>),
+          )
+          .toList(),
     );
   }
 }

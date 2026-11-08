@@ -41,14 +41,7 @@ abstract final class BodyParts {
 double workoutVolume(WorkoutLog workout) {
   var volume = 0.0;
   for (final exercise in workout.exercises) {
-    for (final set in exercise.sets) {
-      if (!set.isPerformed) continue;
-      final weight = set.actualWeightKg ?? set.planned.weightKg;
-      final reps = set.actualReps ?? set.planned.reps;
-      if (weight > 0 && reps > 0) {
-        volume += weight * reps;
-      }
-    }
+    volume += exerciseVolume(exercise);
   }
   return volume;
 }
@@ -56,12 +49,8 @@ double workoutVolume(WorkoutLog workout) {
 double exerciseVolume(PerformedExercise exercise) {
   var volume = 0.0;
   for (final set in exercise.sets) {
-    if (!set.isPerformed) continue;
-    final weight = set.actualWeightKg ?? set.planned.weightKg;
-    final reps = set.actualReps ?? set.planned.reps;
-    if (weight > 0 && reps > 0) {
-      volume += weight * reps;
-    }
+    if (!set.isPerformed || !set.isWorking) continue;
+    volume += set.volume;
   }
   return volume;
 }

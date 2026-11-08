@@ -59,6 +59,41 @@ void main() {
     expect(points.single.volumeKg, 1100);
   });
 
+  test('warm-up sets leave room in the totals, drop sets only add volume', () {
+    final workout = _workout(
+      exercises: [
+        _exercise(
+          type: LiftType.squat,
+          sets: [
+            PerformedSet(
+              planned: const PlannedSet(weightKg: 60, reps: 5, rpe: 5),
+              actualWeightKg: 60,
+              actualReps: 5,
+              actualRpe: 5,
+              status: SetStatus.completed,
+              isWarmup: true,
+            ),
+            PerformedSet(
+              planned: const PlannedSet(weightKg: 100, reps: 5, rpe: 8),
+              actualWeightKg: 100,
+              actualReps: 5,
+              actualRpe: 8,
+              status: SetStatus.completed,
+              dropSets: const [
+                PerformedDropSet(id: 'drop-a', weightKg: 80, reps: 8),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    // 100 * 5 working reps plus 80 * 8 drop reps; the warm-up adds nothing.
+    expect(workoutVolume(workout), 1140);
+    final points = TrainingStats.forLift([workout], LiftType.squat);
+    expect(points.single.volumeKg, 1140);
+  });
+
   test('unfinished workouts stay out of the statistics', () {
     final workout = _workout(
       status: WorkoutStatus.inProgress,

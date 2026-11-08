@@ -1,14 +1,14 @@
 # powerbit Handoff
 
-Last updated: 2026-11-07
+Last updated: 2026-11-08
 
 ## 1. Project location
 
 - Project: `C:\Users\ASUS\Desktop\fitbit`
 - Product name: `powerbit`
 - Platform: Flutter, Android and Windows
-- Current version: `1.2.6+20`
-- Latest stable commit: the `1.2.6` release commit on `main` (see `git log -1`)
+- Current version: `1.2.7+21`
+- Latest stable commit: the `1.2.6` release commit on `main` (see `git log -1`); the 1.2.7 work is uncommitted
 
 Use the existing project directory when starting another agent. Do not create a
 new copy unless work must move to another computer.
@@ -141,6 +141,25 @@ These behaviors are implemented and covered by tests:
 - The plan page status line shares the `计划库` heading style and has no rail.
 - The journal calendar rows are 76 px tall with tighter internal spacing while
   keeping dates and body-part chips readable.
+- The workout header shows `完成` only when the session is today and not yet
+  finished; today's finished workout and any other day show `返回`, which saves
+  and leaves without changing the completion state.
+- Workout status is judged by date first: anything before today reads as
+  completed, anything after today as not completed, and today's tick decides
+  between in progress and completed. The journal calendar, the day picker and
+  the header share this rule.
+- Set editing uses the in-app keypad instead of the phone keyboard on the workout
+  page and the plan editor; the correction page keeps the system keyboard.
+- The keypad switches kg/lb globally, marks a set as a warm-up (`热`), creates
+  drop sets under the active set, duplicates the active set with its drop sets
+  (`加一组`), copies weight/reps/RPE to the neighbouring set (`一键改 ↑/↓`), and
+  opens the RPE picker.
+- Warm-up sets never enter `已完成 X / Y 组`, volume or one-rep-max; drop sets
+  add volume but not set count.
+- The rest bubble can be dragged inside the overview area and tapped to open an
+  enlarged overlay in the app palette; closing the overlay keeps the countdown.
+- Weights are stored in kilograms; the kg/lb preference is remembered in
+  `app_settings` and can be changed from the keypad or `我的 → 训练偏好`.
 
 ## 7. Important user expectations
 
@@ -166,27 +185,27 @@ Latest checks:
 
 - Dart formatting: passed, no changes required
 - `flutter analyze`: passed, no issues
-- Full `flutter test`: passed, 112 tests
+- Full `flutter test`: passed, 127 tests
 - Home layout: no scrolling required at 360×792 and 390×844
 - Rest-day workout exit: minimize returns home with no blank screen; `返回` lands on the journal day
 - Android release build: passed
-- APK metadata: version `1.2.6`, versionCode `20`, label `powerbit`
+- APK metadata: version `1.2.7`, versionCode `21`, label `powerbit`
 - APK signature: passed with APK Signature Scheme v2
 - Windows release build: passed
 - Windows installer: passed
-- Installed Windows runtime: uninstall entry reports `1.2.6`, window title `powerbit`, launched against the existing database
-- Existing local database retained through the Windows upgrade; main file hash unchanged and SQLite integrity check `ok`
+- Installed Windows runtime: uninstall entry reports `1.2.7`, window title `powerbit`, launched against the existing database
+- Existing local database retained through the Windows upgrade; main file hash `E0E81A98D2D6703DB9DBB039646DD84F1150AF8DCD876E7F346D17D781A21900` unchanged, 14 records, SQLite integrity check `ok`
 
 Artifacts:
 
-- `dist/powerbit-1.2.6.apk`
-- `dist/powerbit-Setup-1.2.6.exe`
+- `dist/powerbit-1.2.7.apk`
+- `dist/powerbit-Setup-1.2.7.exe`
 
 SHA-256:
 
 ```text
-5A5CA508A1C928A33FD44AD813066F4F42DF013B13DE87BE72B4CCC7A44638CB  powerbit-1.2.6.apk
-26E3423D22AEACB43C5342C45BCA5B0D579B92873642EBAF42E1BF75617BC1F9  powerbit-Setup-1.2.6.exe
+9C4197CD984743117B616CDF4939F977C3B59CF7E06B2B3D9CDD5B018C32C867  powerbit-1.2.7.apk
+A62F60EE7451E68FF33D4E39E151942AD395163D169EDB41963790307D8CAAD1  powerbit-Setup-1.2.7.exe
 ```
 
 ## 9. Build and test commands
@@ -209,7 +228,7 @@ Build the Windows installer after the Windows release build:
 Copy the Android artifact to its release name:
 
 ```powershell
-Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "dist\powerbit-1.2.6.apk" -Force
+Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "dist\powerbit-1.2.7.apk" -Force
 ```
 
 If the version changes, update:

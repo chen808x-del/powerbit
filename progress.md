@@ -1,5 +1,46 @@
 # Progress Log
 
+## Session: 2026-11-08
+
+### In-app keypad, day-aware status and draggable rest timer (1.2.7)
+
+- **Status:** implementation complete, release verified
+- Requested changes:
+  - A workout-day decision tree: today's unfinished workout shows `完成`, today's finished or any other day shows `返回`; status colours follow date first.
+  - A rest ring that can be dragged and tapped to enlarge, restyled in the app palette.
+  - The app's own keypad instead of the phone keyboard while editing sets, with unit switch, warm-up, drop sets, duplicate and copy actions.
+- Completed:
+  - `workout_day_status.dart` decides completed/in-progress/not-completed by date first and drives the header button, the journal calendar and the multi-workout picker.
+  - `WorkoutKeypad` replaces the phone keyboard on the workout page and the plan editor; `NumericKeypad` serves simpler single-value fields.
+  - Warm-up sets render `热` and are excluded from set totals, volume and one-rep-max; drop sets render as indented children, count toward volume only, and copy together with their parent.
+  - `加一组` duplicates the active set and its drop sets below it; `一键改 ↑/↓` copies weight, reps and RPE to the neighbouring set.
+  - The rest bubble is draggable, opens an enlarged overlay in the app palette, and closing the overlay keeps the countdown running; the system back button closes the keypad or the overlay first.
+  - `WeightUnit` and `weightUnitProvider` add a remembered kg/lb preference (stored in `app_settings`, weights always saved in kg) with a switch on `我的 → 训练偏好`.
+  - Statistics and journal volume use the warm-up/drop-set rules.
+  - Release version advanced to 1.2.7+21.
+- Verification:
+  - `dart format lib test` reported 0 changes; `flutter analyze` reported no issues; `flutter test` passed 127 tests.
+  - Rendered screenshots for the keypad, drop sets and rest overlay were regenerated and reviewed.
+
+## Verification (1.2.7)
+
+| Check | Result |
+|------|--------|
+| Dart formatting | Passed, 0 changes required |
+| `flutter analyze` | Passed, no issues |
+| Full Flutter test suite | Passed, 127 tests |
+| Day-aware header | Passed; today unfinished shows `完成`, past workout shows `返回` |
+| Day-aware status | Passed; past in-progress reads completed, today follows the tick, future stays not completed |
+| In-app keypad | Passed; keypad replaces the phone keyboard on the workout page and the plan editor |
+| Warm-up rule | Passed; `热` chip shown, set excluded from `已完成 X / Y 组` |
+| Drop-set rule | Passed; child rows appear, volume counts, set count does not |
+| Duplicate and copy actions | Passed; `加一组` copies drop sets, `一键改` writes weight/reps/RPE to the neighbour |
+| Units | Passed; switching to lb stores 102.06 kg for 225 lb and persists the preference |
+| Rest overlay | Passed; dragging, enlarging and dismissing keep the timer running |
+| Android release APK | Passed; `dist/powerbit-1.2.7.apk`, version 1.2.7 (21), v2 signature, `powerbit` label |
+| Windows release build | Passed; `dist/powerbit-Setup-1.2.7.exe`, silent install, installed app launches and opens the existing database |
+| Database safety | Passed; `powerlifting.db` SHA-256 unchanged by install and launch, integrity check `ok`, 14 records intact |
+
 ## Session: 2026-11-07
 
 ### Workout exit, navigation contrast and calendar density (1.2.6)

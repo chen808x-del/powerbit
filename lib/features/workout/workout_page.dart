@@ -5,10 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/format/weight_unit.dart';
+import '../../core/format/weight_unit_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../ai/plan_generation_service.dart';
 import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
+import 'workout_day_status.dart';
+import 'workout_keypad.dart';
 import 'workout_log.dart';
 import 'workout_repository.dart';
 
@@ -42,6 +46,12 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   DateTime _clock = DateTime.now();
   int _restRemainingSeconds = 0;
   int _restTotalSeconds = 0;
+  Offset? _restBubbleOffset;
+  bool _restOverlayOpen = false;
+  _SetTarget? _target;
+  String _editBuffer = '';
+  bool _bufferFresh = false;
+  bool _keypadVisible = false;
 
   @override
   void initState() {
@@ -120,32 +130,78 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final scaffold = Scaffold(
-      backgroundColor: _WorkoutColors.background,
-      body: Column(
-        children: [
-          SafeArea(
-            bottom: false,
-            child: _WorkoutHeader(
-              elapsed: _formatElapsed(_workout!.elapsedAt(_clock)),
-              timerRunning: _workout!.timerRunningSince != null,
-              editingTitle: _editingTitle,
-              titleController: _titleController,
-              onToggleTimer: _toggleTrainingTimer,
-              onEditTitle: () => setState(() => _editingTitle = true),
-              onFinishTitle: _finishTitleEditing,
-              onTitleSubmitted: (_) => _finishTitleEditing(),
-              onBack: _leaveWorkout,
-            ),
+    final canFinish = workoutCanFinish(
+      _workout!,
+      hasPlannedSession: _session != null,
+    );
+    final scaffold = PopScope(
+      canPop: !_keypadVisible && !_restOverlayOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_restOverlayOpen) {
+          setState(() => _restOverlayOpen = false);
+          return;
+        }
+        if (_keypadVisible) _closeKeypad();
+      },
+      child: Scaffold(
+        backgroundColor: _WorkoutColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  _WorkoutHeader(
+                    elapsed: _formatElapsed(_workout!.elapsedAt(_clock)),
+                    timerRunning: _workout!.timerRunningSince != null,
+                    editingTitle: _editingTitle,
+                    titleController: _titleController,
+                    canFinish: canFinish,
+                    onToggleTimer: _toggleTrainingTimer,
+                    onEditTitle: () => setState(() => _editingTitle = true),
+                    onFinishTitle: _finishTitleEditing,
+                    onTitleSubmitted: (_) => _finishTitleEditing(),
+                    onBack: canFinish ? _requestEnd : _leaveWorkout,
+                  ),
+                  Expanded(child: _buildOverview()),
+                  if (_keypadVisible)
+                    WorkoutKeypad(
+                      unit: ref.watch(weightUnitProvider),
+                      isWarmup: _activeSet?.isWarmup ?? false,
+                      actionsEnabled: _activeSet != null,
+                      onDigit: _appendDigit,
+                      onDecimal: _appendDecimal,
+                      onBackspace: _backspace,
+                      onAction: _handleKeypadAction,
+                      onDone: _closeKeypad,
+                    )
+                  else
+                    _WorkoutBottomBar(
+                      onMinimize: _minimize,
+                      onAddExercise: _busy ? null : _addExercise,
+                      onNotes: _writeWorkoutNotes,
+                      onSettings: _openWorkoutSettings,
+                    ),
+                ],
+              ),
+              if (_restOverlayOpen)
+                Positioned.fill(
+                  child: _RestTimerOverlay(
+                    remainingSeconds: _restRemainingSeconds,
+                    totalSeconds: _restTotalSeconds,
+                    onAddTen: () => _adjustRest(10),
+                    onSubtractTen: () => _adjustRest(-10),
+                    onFinish: () {
+                      _stopRestTimer();
+                      setState(() => _restOverlayOpen = false);
+                    },
+                    onClose: () => setState(() => _restOverlayOpen = false),
+                  ),
+                ),
+            ],
           ),
-          Expanded(child: _buildOverview()),
-          _WorkoutBottomBar(
-            onMinimize: _minimize,
-            onAddExercise: _busy ? null : _addExercise,
-            onNotes: _writeWorkoutNotes,
-            onSettings: _openWorkoutSettings,
-          ),
-        ],
+        ),
       ),
     );
     return Theme(data: AppTheme.light, child: scaffold);
@@ -625,6 +681,355 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
     );
   }
 
+  PerformedSet? get _activeSet {
+    final target = _target;
+    final workout = _workout;
+    if (target == null || workout == null) return null;
+    if (target.exerciseIndex >= workout.exercises.length) return null;
+    final sets = workout.exercises[target.exerciseIndex].sets;
+    if (target.setIndex >= sets.length) return null;
+    return sets[target.setIndex];
+  }
+
+  WeightUnit get _unit => ref.read(weightUnitProvider);
+
+  double? _valueForTarget(_SetTarget target) {
+    final workout = _workout;
+    if (workout == null) return null;
+    final set = workout.exercises[target.exerciseIndex].sets[target.setIndex];
+    if (target.dropId != null) {
+      for (final drop in set.dropSets) {
+        if (drop.id != target.dropId) continue;
+        return target.field == _SetField.weight
+            ? drop.weightKg
+            : drop.reps?.toDouble();
+      }
+      return null;
+    }
+    if (target.field == _SetField.weight) {
+      return set.actualWeightKg ?? set.planned.weightKg;
+    }
+    return (set.actualReps ?? set.planned.reps).toDouble();
+  }
+
+  void _selectValue(
+    int exerciseIndex,
+    int setIndex,
+    _SetField field, {
+    String? dropId,
+  }) {
+    if (_target != null) _commitBuffer();
+    final target = _SetTarget(
+      exerciseIndex: exerciseIndex,
+      setIndex: setIndex,
+      field: field,
+      dropId: dropId,
+    );
+    final value = _valueForTarget(target);
+    setState(() {
+      _target = target;
+      _editBuffer = value == null
+          ? ''
+          : (field == _SetField.weight
+                ? formatWeightValue(value, _unit)
+                : value.round().toString());
+      _bufferFresh = true;
+      _keypadVisible = true;
+    });
+  }
+
+  void _appendDigit(String digit) {
+    if (_target == null) return;
+    setState(() {
+      if (_bufferFresh) {
+        _editBuffer = digit;
+        _bufferFresh = false;
+      } else {
+        _editBuffer = _editBuffer == '0' ? digit : '$_editBuffer$digit';
+      }
+      _applyBuffer();
+    });
+  }
+
+  void _appendDecimal() {
+    if (_target == null || _editBuffer.contains('.')) return;
+    setState(() {
+      _editBuffer = _bufferFresh || _editBuffer.isEmpty
+          ? '0.'
+          : '$_editBuffer.';
+      _bufferFresh = false;
+    });
+  }
+
+  void _backspace() {
+    if (_target == null) return;
+    setState(() {
+      if (_bufferFresh) {
+        _editBuffer = '';
+        _bufferFresh = false;
+      } else if (_editBuffer.isNotEmpty) {
+        _editBuffer = _editBuffer.substring(0, _editBuffer.length - 1);
+      }
+      _applyBuffer();
+    });
+  }
+
+  void _applyBuffer() {
+    final target = _target;
+    if (target == null) return;
+    final typed = double.tryParse(_editBuffer);
+    if (typed == null) return;
+    if (target.field == _SetField.reps) {
+      final reps = typed.round();
+      if (reps <= 0) return;
+      _writeSetValue(target, reps: reps);
+      return;
+    }
+    _writeSetValue(target, weightKg: typedWeightToKilograms(typed, _unit));
+  }
+
+  void _writeSetValue(_SetTarget target, {double? weightKg, int? reps}) {
+    final workout = _workout;
+    if (workout == null) return;
+    final exercise = workout.exercises[target.exerciseIndex];
+    final set = exercise.sets[target.setIndex];
+    PerformedSet updated;
+    if (target.dropId != null) {
+      final drops = [
+        for (final drop in set.dropSets)
+          if (drop.id == target.dropId)
+            drop.copyWith(weightKg: weightKg, reps: reps)
+          else
+            drop,
+      ];
+      updated = set.copyWith(dropSets: drops);
+    } else if (target.field == _SetField.weight) {
+      updated = set.copyWith(actualWeightKg: weightKg);
+    } else {
+      updated = set.copyWith(actualReps: reps);
+    }
+    _updateSet(target.exerciseIndex, target.setIndex, updated);
+  }
+
+  Future<void> _closeKeypad() async {
+    _commitBuffer();
+    if (!mounted) return;
+    setState(() {
+      _target = null;
+      _editBuffer = '';
+      _bufferFresh = false;
+      _keypadVisible = false;
+    });
+  }
+
+  void _commitBuffer() {
+    final target = _target;
+    if (target == null || _editBuffer.isEmpty) return;
+    _applyBuffer();
+  }
+
+  Future<void> _chooseRpe(int exerciseIndex, int setIndex) async {
+    final current = _workout!.exercises[exerciseIndex].sets[setIndex];
+    final rpe = await _pickRpe(
+      context,
+      current.actualRpe ?? current.planned.rpe,
+    );
+    if (rpe == null || !mounted) return;
+    _updateSet(
+      exerciseIndex,
+      setIndex,
+      _workout!.exercises[exerciseIndex].sets[setIndex].copyWith(
+        actualRpe: rpe,
+      ),
+    );
+  }
+
+  void _toggleWarmup() {
+    final target = _target;
+    if (target == null) return;
+    final set = _activeSet;
+    if (set == null) return;
+    _updateSet(
+      target.exerciseIndex,
+      target.setIndex,
+      set.copyWith(isWarmup: !set.isWarmup),
+    );
+    setState(() {});
+  }
+
+  void _addDropSet() {
+    final target = _target;
+    final set = _activeSet;
+    if (target == null || set == null) return;
+    final parent = set.dropSets.isEmpty
+        ? PerformedDropSet(
+            id: const Uuid().v4(),
+            weightKg: set.actualWeightKg ?? set.planned.weightKg,
+            reps: set.actualReps ?? set.planned.reps,
+          )
+        : set.dropSets.last;
+    final next = PerformedDropSet(
+      id: const Uuid().v4(),
+      weightKg: parent.weightKg,
+      reps: parent.reps,
+    );
+    _updateSet(
+      target.exerciseIndex,
+      target.setIndex,
+      set.copyWith(dropSets: [...set.dropSets, next]),
+    );
+  }
+
+  void _toggleDropDone(int exerciseIndex, int setIndex, String dropId) {
+    final set = _workout!.exercises[exerciseIndex].sets[setIndex];
+    _updateSet(
+      exerciseIndex,
+      setIndex,
+      set.copyWith(
+        dropSets: [
+          for (final drop in set.dropSets)
+            if (drop.id == dropId) drop.copyWith(done: !drop.done) else drop,
+        ],
+      ),
+    );
+  }
+
+  void _deleteDropSet(int exerciseIndex, int setIndex, String dropId) {
+    final set = _workout!.exercises[exerciseIndex].sets[setIndex];
+    _updateSet(
+      exerciseIndex,
+      setIndex,
+      set.copyWith(
+        dropSets: [
+          for (final drop in set.dropSets)
+            if (drop.id != dropId) drop,
+        ],
+      ),
+    );
+  }
+
+  void _duplicateSetBelow(int exerciseIndex, int setIndex) {
+    final exercises = [..._workout!.exercises];
+    final exercise = exercises[exerciseIndex];
+    final source = exercise.sets[setIndex];
+    final copy = PerformedSet(
+      planned: source.planned,
+      actualWeightKg: source.actualWeightKg,
+      actualReps: source.actualReps,
+      actualRpe: source.actualRpe,
+      wasAdded: true,
+      note: source.note,
+      isWarmup: source.isWarmup,
+      dropSets: [
+        for (final drop in source.dropSets)
+          PerformedDropSet(
+            id: const Uuid().v4(),
+            weightKg: drop.weightKg,
+            reps: drop.reps,
+          ),
+      ],
+    );
+    final sets = [...exercise.sets]..insert(setIndex + 1, copy);
+    exercises[exerciseIndex] = exercise.copyWith(sets: sets);
+    _save(_workout!.copyWith(exercises: exercises));
+    setState(() {
+      _target = _SetTarget(
+        exerciseIndex: exerciseIndex,
+        setIndex: setIndex + 1,
+        field: _target?.field ?? _SetField.weight,
+      );
+      _editBuffer = '';
+    });
+  }
+
+  void _copyToNeighbour(int exerciseIndex, int setIndex, int offset) {
+    final exercise = _workout!.exercises[exerciseIndex];
+    final targetIndex = setIndex + offset;
+    if (targetIndex < 0 || targetIndex >= exercise.sets.length) return;
+    final source = exercise.sets[setIndex];
+    final neighbour = exercise.sets[targetIndex];
+    final sets = [...exercise.sets];
+    sets[targetIndex] = neighbour.copyWith(
+      actualWeightKg: source.actualWeightKg ?? source.planned.weightKg,
+      actualReps: source.actualReps ?? source.planned.reps,
+      actualRpe: source.actualRpe ?? source.planned.rpe,
+      isWarmup: source.isWarmup,
+    );
+    _updateExercise(exerciseIndex, exercise.copyWith(sets: sets));
+  }
+
+  void _handleKeypadAction(WorkoutKeypadAction action) {
+    final target = _target;
+    switch (action) {
+      case WorkoutKeypadAction.unit:
+        if (target != null) _commitBuffer();
+        ref.read(weightUnitProvider.notifier).toggle();
+        setState(() {
+          if (target != null) {
+            final value = _valueForTarget(target);
+            _editBuffer = value == null
+                ? ''
+                : (target.field == _SetField.weight
+                      ? formatWeightValue(value, _unit)
+                      : value.round().toString());
+            _bufferFresh = true;
+          }
+        });
+        break;
+      case WorkoutKeypadAction.warmup:
+        _toggleWarmup();
+        break;
+      case WorkoutKeypadAction.dropSet:
+        _addDropSet();
+        break;
+      case WorkoutKeypadAction.addSet:
+        if (target != null) {
+          _duplicateSetBelow(target.exerciseIndex, target.setIndex);
+        }
+        break;
+      case WorkoutKeypadAction.copyUp:
+        if (target != null) {
+          _copyToNeighbour(target.exerciseIndex, target.setIndex, -1);
+        }
+        break;
+      case WorkoutKeypadAction.copyDown:
+        if (target != null) {
+          _copyToNeighbour(target.exerciseIndex, target.setIndex, 1);
+        }
+        break;
+      case WorkoutKeypadAction.rpe:
+        if (target != null) {
+          _chooseRpe(target.exerciseIndex, target.setIndex);
+        }
+        break;
+    }
+  }
+
+  void _dragRestBubble(DragUpdateDetails details, Size area) {
+    final current =
+        _restBubbleOffset ?? Offset(area.width - 88, area.height - 96);
+    final next = current + details.delta;
+    setState(() {
+      _restBubbleOffset = Offset(
+        next.dx.clamp(0.0, area.width - 70),
+        next.dy.clamp(0.0, area.height - 70),
+      );
+    });
+  }
+
+  void _openRestOverlay() {
+    if (_restRemainingSeconds <= 0) return;
+    setState(() => _restOverlayOpen = true);
+  }
+
+  void _adjustRest(int seconds) {
+    final next = (_restRemainingSeconds + seconds).clamp(0, 3599);
+    setState(() {
+      _restRemainingSeconds = next;
+      if (next == 0) _restTimer?.cancel();
+    });
+  }
+
   void _startRestTimer(int seconds) {
     _restTimer?.cancel();
     setState(() {
@@ -648,113 +1053,141 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
   }
 
   Widget _buildOverview() {
-    final completed = _workout!.exercises
+    final workingSets = _workout!.exercises
         .expand((exercise) => exercise.sets)
+        .where((set) => set.isWorking)
+        .toList();
+    final completed = workingSets
         .where((set) => set.status == SetStatus.completed)
         .length;
-    final total = _workout!.exercises
-        .expand((exercise) => exercise.sets)
-        .length;
-    return Stack(
-      children: [
-        ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+    final total = workingSets.length;
+    final unit = ref.watch(weightUnitProvider);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final area = Size(constraints.maxWidth, constraints.maxHeight);
+        final bubbleOffset =
+            _restBubbleOffset ?? Offset(area.width - 88, area.height - 96);
+        return Stack(
           children: [
-            Row(
+            ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
               children: [
-                Text(
-                  '已完成 $completed / $total 组',
-                  style: const TextStyle(
-                    color: _WorkoutColors.muted,
-                    fontWeight: FontWeight.w700,
+                Row(
+                  children: [
+                    Text(
+                      '已完成 $completed / $total 组',
+                      style: const TextStyle(
+                        color: _WorkoutColors.muted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (_session?.isDeload ?? false)
+                      const Chip(label: Text('减载周')),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: total == 0 ? 0 : completed / total,
+                    minHeight: 7,
+                    color: _WorkoutColors.accent,
+                    backgroundColor: _WorkoutColors.line,
                   ),
                 ),
-                const Spacer(),
-                if (_session?.isDeload ?? false) const Chip(label: Text('减载周')),
+                const SizedBox(height: 18),
+                if (_workout!.exercises.isEmpty)
+                  const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        '今天还没有动作，点击底部“加动作”开始。',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else
+                  for (
+                    var index = 0;
+                    index < _workout!.exercises.length;
+                    index++
+                  )
+                    _ExerciseOverviewCard(
+                      exerciseIndex: index,
+                      exercise: _workout!.exercises[index],
+                      expanded: _expandedExerciseIds.contains(
+                        _workout!.exercises[index].id,
+                      ),
+                      unit: unit,
+                      activeTarget: _target,
+                      editBuffer: _editBuffer,
+                      onOpen: () {
+                        final id = _workout!.exercises[index].id;
+                        setState(() {
+                          if (!_expandedExerciseIds.add(id)) {
+                            _expandedExerciseIds.remove(id);
+                          }
+                        });
+                      },
+                      onSettings: () => _openExerciseMenu(index),
+                      onNotesChanged: (value) => _updateExercise(
+                        index,
+                        _workout!.exercises[index].copyWith(notes: value),
+                      ),
+                      onSetToggle: (setIndex) {
+                        final current =
+                            _workout!.exercises[index].sets[setIndex];
+                        if (current.status == SetStatus.pending) {
+                          _completeSet(index, setIndex);
+                        } else {
+                          _resetSet(index, setIndex);
+                        }
+                      },
+                      onSetMenu: (setIndex) => _openSetMenu(index, setIndex),
+                      onSelectValue: (setIndex, field, {dropId}) =>
+                          _selectValue(index, setIndex, field, dropId: dropId),
+                      onSetRpe: (setIndex) => _chooseRpe(index, setIndex),
+                      onDropToggle: (setIndex, dropId) =>
+                          _toggleDropDone(index, setIndex, dropId),
+                      onDropDelete: (setIndex, dropId) =>
+                          _deleteDropSet(index, setIndex, dropId),
+                      onAddSet: () => _addSet(index),
+                      onHistory: () =>
+                          _showExerciseHistory(_workout!.exercises[index]),
+                    ),
               ],
             ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: total == 0 ? 0 : completed / total,
-                minHeight: 7,
-                color: _WorkoutColors.accent,
-                backgroundColor: _WorkoutColors.line,
+            Positioned(
+              left: bubbleOffset.dx,
+              top: bubbleOffset.dy,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 320),
+                switchInCurve: Curves.easeOutBack,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, animation) {
+                  return FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(scale: animation, child: child),
+                  );
+                },
+                child: _restRemainingSeconds > 0
+                    ? GestureDetector(
+                        onPanUpdate: (details) =>
+                            _dragRestBubble(details, area),
+                        child: _RestTimerBubble(
+                          key: const ValueKey('rest-timer'),
+                          remainingSeconds: _restRemainingSeconds,
+                          totalSeconds: _restTotalSeconds,
+                          onTap: _openRestOverlay,
+                        ),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('no-rest-timer')),
               ),
             ),
-            const SizedBox(height: 18),
-            if (_workout!.exercises.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    '今天还没有动作，点击底部“加动作”开始。',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              )
-            else
-              for (var index = 0; index < _workout!.exercises.length; index++)
-                _ExerciseOverviewCard(
-                  exercise: _workout!.exercises[index],
-                  expanded: _expandedExerciseIds.contains(
-                    _workout!.exercises[index].id,
-                  ),
-                  onOpen: () {
-                    final id = _workout!.exercises[index].id;
-                    setState(() {
-                      if (!_expandedExerciseIds.add(id)) {
-                        _expandedExerciseIds.remove(id);
-                      }
-                    });
-                  },
-                  onSettings: () => _openExerciseMenu(index),
-                  onNotesChanged: (value) => _updateExercise(
-                    index,
-                    _workout!.exercises[index].copyWith(notes: value),
-                  ),
-                  onSetChanged: (setIndex, value) =>
-                      _updateSet(index, setIndex, value),
-                  onSetToggle: (setIndex) {
-                    final current = _workout!.exercises[index].sets[setIndex];
-                    if (current.status == SetStatus.pending) {
-                      _completeSet(index, setIndex);
-                    } else {
-                      _resetSet(index, setIndex);
-                    }
-                  },
-                  onSetMenu: (setIndex) => _openSetMenu(index, setIndex),
-                  onAddSet: () => _addSet(index),
-                  onHistory: () =>
-                      _showExerciseHistory(_workout!.exercises[index]),
-                ),
           ],
-        ),
-        Positioned(
-          right: 18,
-          bottom: 18,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 320),
-            switchInCurve: Curves.easeOutBack,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, animation) {
-              return FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(scale: animation, child: child),
-              );
-            },
-            child: _restRemainingSeconds > 0
-                ? _RestTimerBubble(
-                    key: const ValueKey('rest-timer'),
-                    remainingSeconds: _restRemainingSeconds,
-                    totalSeconds: _restTotalSeconds,
-                    onTap: _stopRestTimer,
-                  )
-                : const SizedBox.shrink(key: ValueKey('no-rest-timer')),
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -1176,6 +1609,7 @@ class _WorkoutHeader extends StatelessWidget {
     required this.timerRunning,
     required this.editingTitle,
     required this.titleController,
+    required this.canFinish,
     required this.onToggleTimer,
     required this.onEditTitle,
     required this.onFinishTitle,
@@ -1187,6 +1621,7 @@ class _WorkoutHeader extends StatelessWidget {
   final bool timerRunning;
   final bool editingTitle;
   final TextEditingController titleController;
+  final bool canFinish;
   final VoidCallback onToggleTimer;
   final VoidCallback onEditTitle;
   final VoidCallback onFinishTitle;
@@ -1231,7 +1666,7 @@ class _WorkoutHeader extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                 ),
                 onPressed: onBack,
-                child: const Text('返回'),
+                child: Text(canFinish ? '完成' : '返回'),
               ),
             ],
           ),
@@ -1498,31 +1933,47 @@ class _RestTimerBubble extends StatelessWidget {
 
 class _ExerciseOverviewCard extends StatelessWidget {
   const _ExerciseOverviewCard({
+    required this.exerciseIndex,
     required this.exercise,
     required this.expanded,
+    required this.unit,
+    required this.activeTarget,
+    required this.editBuffer,
     required this.onOpen,
     required this.onSettings,
     required this.onNotesChanged,
-    required this.onSetChanged,
     required this.onSetToggle,
     required this.onSetMenu,
+    required this.onSelectValue,
+    required this.onSetRpe,
+    required this.onDropToggle,
+    required this.onDropDelete,
     required this.onAddSet,
     required this.onHistory,
   });
 
+  final int exerciseIndex;
   final PerformedExercise exercise;
   final bool expanded;
+  final WeightUnit unit;
+  final _SetTarget? activeTarget;
+  final String editBuffer;
   final VoidCallback onOpen;
   final VoidCallback onSettings;
   final ValueChanged<String> onNotesChanged;
-  final void Function(int index, PerformedSet set) onSetChanged;
   final ValueChanged<int> onSetToggle;
   final ValueChanged<int> onSetMenu;
+  final void Function(int setIndex, _SetField field, {String? dropId})
+  onSelectValue;
+  final ValueChanged<int> onSetRpe;
+  final void Function(int setIndex, String dropId) onDropToggle;
+  final void Function(int setIndex, String dropId) onDropDelete;
   final VoidCallback onAddSet;
   final VoidCallback onHistory;
 
   @override
   Widget build(BuildContext context) {
+    final working = exercise.sets.where((set) => set.isWorking).toList();
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -1565,15 +2016,15 @@ class _ExerciseOverviewCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          '${exercise.sets.where((set) => set.status == SetStatus.completed).length}'
-                          ' / ${exercise.sets.length} 组',
+                          '${working.where((set) => set.status == SetStatus.completed).length}'
+                          ' / ${working.length} 组',
                           style: const TextStyle(color: _WorkoutColors.muted),
                         ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 5,
                           children: [
-                            for (final set in exercise.sets)
+                            for (final set in working)
                               Container(
                                 width: 8,
                                 height: 8,
@@ -1635,11 +2086,33 @@ class _ExerciseOverviewCard extends StatelessWidget {
                           setIndex++
                         )
                           _WorkoutSetRow(
+                            exerciseIndex: exerciseIndex,
                             setIndex: setIndex,
                             set: exercise.sets[setIndex],
-                            onChanged: (value) => onSetChanged(setIndex, value),
+                            unit: unit,
+                            activeTarget: activeTarget,
+                            editBuffer: editBuffer,
+                            onSelectWeight: () =>
+                                onSelectValue(setIndex, _SetField.weight),
+                            onSelectReps: () =>
+                                onSelectValue(setIndex, _SetField.reps),
                             onToggle: () => onSetToggle(setIndex),
                             onMenu: () => onSetMenu(setIndex),
+                            onRpe: () => onSetRpe(setIndex),
+                            onDropWeight: (dropId) => onSelectValue(
+                              setIndex,
+                              _SetField.weight,
+                              dropId: dropId,
+                            ),
+                            onDropReps: (dropId) => onSelectValue(
+                              setIndex,
+                              _SetField.reps,
+                              dropId: dropId,
+                            ),
+                            onDropToggle: (dropId) =>
+                                onDropToggle(setIndex, dropId),
+                            onDropDelete: (dropId) =>
+                                onDropDelete(setIndex, dropId),
                           ),
                         const SizedBox(height: 10),
                         Row(
@@ -1670,25 +2143,88 @@ class _ExerciseOverviewCard extends StatelessWidget {
   }
 }
 
-class _WorkoutSetRow extends StatelessWidget {
-  const _WorkoutSetRow({
+enum _SetField { weight, reps }
+
+class _SetTarget {
+  const _SetTarget({
+    required this.exerciseIndex,
     required this.setIndex,
-    required this.set,
-    required this.onChanged,
-    required this.onToggle,
-    required this.onMenu,
+    required this.field,
+    this.dropId,
   });
 
+  final int exerciseIndex;
+  final int setIndex;
+  final _SetField field;
+  final String? dropId;
+
+  bool matches(
+    int exerciseIndex,
+    int setIndex,
+    _SetField field,
+    String? dropId,
+  ) {
+    return this.exerciseIndex == exerciseIndex &&
+        this.setIndex == setIndex &&
+        this.field == field &&
+        this.dropId == dropId;
+  }
+}
+
+class _WorkoutSetRow extends StatelessWidget {
+  const _WorkoutSetRow({
+    required this.exerciseIndex,
+    required this.setIndex,
+    required this.set,
+    required this.unit,
+    required this.activeTarget,
+    required this.editBuffer,
+    required this.onSelectWeight,
+    required this.onSelectReps,
+    required this.onToggle,
+    required this.onMenu,
+    required this.onRpe,
+    required this.onDropWeight,
+    required this.onDropReps,
+    required this.onDropToggle,
+    required this.onDropDelete,
+  });
+
+  final int exerciseIndex;
   final int setIndex;
   final PerformedSet set;
-  final ValueChanged<PerformedSet> onChanged;
+  final WeightUnit unit;
+  final _SetTarget? activeTarget;
+  final String editBuffer;
+  final VoidCallback onSelectWeight;
+  final VoidCallback onSelectReps;
   final VoidCallback onToggle;
   final VoidCallback onMenu;
+  final VoidCallback onRpe;
+  final ValueChanged<String> onDropWeight;
+  final ValueChanged<String> onDropReps;
+  final ValueChanged<String> onDropToggle;
+  final ValueChanged<String> onDropDelete;
 
   @override
   Widget build(BuildContext context) {
     final done = set.status == SetStatus.completed;
     final skipped = set.status == SetStatus.skipped;
+    final muted = done ? Colors.white70 : _WorkoutColors.muted;
+    final weight = set.actualWeightKg ?? set.planned.weightKg;
+    final reps = set.actualReps ?? set.planned.reps;
+    final rpe = set.actualRpe ?? set.planned.rpe;
+    final activeWeight =
+        activeTarget?.matches(
+          exerciseIndex,
+          setIndex,
+          _SetField.weight,
+          null,
+        ) ??
+        false;
+    final activeReps =
+        activeTarget?.matches(exerciseIndex, setIndex, _SetField.reps, null) ??
+        false;
     return Opacity(
       opacity: skipped ? 0.72 : 1,
       child: Container(
@@ -1713,58 +2249,63 @@ class _WorkoutSetRow extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: done
                         ? Colors.white.withValues(alpha: 0.18)
+                        : set.isWarmup
+                        ? AppColors.loadingYellow.withValues(alpha: 0.18)
                         : Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '${setIndex + 1}',
+                    set.isWarmup ? '热' : '${setIndex + 1}',
                     style: AppType.data.copyWith(
                       fontSize: 18,
-                      color: done ? Colors.white : AppColors.ink,
+                      fontWeight: FontWeight.w800,
+                      color: done
+                          ? Colors.white
+                          : set.isWarmup
+                          ? AppColors.carbon
+                          : AppColors.ink,
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: _MetricValueField(
+                  child: _MetricValueCell(
                     fieldKey: ValueKey('weight-field-$setIndex'),
-                    inputKey: ValueKey('weight-input-$setIndex'),
                     valueKey: ValueKey('weight-value-$setIndex'),
-                    value: set.actualWeightKg ?? set.planned.weightKg,
-                    label: 'kg',
-                    enabled: !done && !skipped,
+                    label: unit.label,
+                    text: activeWeight && editBuffer.isNotEmpty
+                        ? editBuffer
+                        : formatWeightValue(weight, unit),
                     accented: done,
-                    onChanged: (value) =>
-                        onChanged(set.copyWith(actualWeightKg: value)),
+                    active: activeWeight,
+                    onTap: onSelectWeight,
                   ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: _MetricValueField(
+                  child: _MetricValueCell(
                     fieldKey: ValueKey('reps-field-$setIndex'),
-                    inputKey: ValueKey('reps-input-$setIndex'),
                     valueKey: ValueKey('reps-value-$setIndex'),
-                    value: (set.actualReps ?? set.planned.reps).toDouble(),
                     label: '次',
-                    enabled: !done && !skipped,
+                    text: activeReps && editBuffer.isNotEmpty
+                        ? editBuffer
+                        : '$reps',
                     accented: done,
-                    onChanged: (value) =>
-                        onChanged(set.copyWith(actualReps: value.round())),
+                    active: activeReps,
+                    onTap: onSelectReps,
                   ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: _MetricValueField(
+                  child: _MetricValueCell(
                     fieldKey: ValueKey('rpe-field-$setIndex'),
-                    inputKey: ValueKey('rpe-input-$setIndex'),
                     valueKey: ValueKey('rpe-value-$setIndex'),
-                    value: set.actualRpe ?? set.planned.rpe,
                     label: 'RPE',
-                    enabled: !done && !skipped,
+                    text: _formatMetric(rpe),
                     accented: done,
-                    picker: _pickRpe,
-                    onChanged: (value) =>
-                        onChanged(set.copyWith(actualRpe: value)),
+                    active: false,
+                    showChevron: true,
+                    onTap: onRpe,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -1772,6 +2313,7 @@ class _WorkoutSetRow extends StatelessWidget {
                   width: 38,
                   height: 62,
                   child: IconButton.filled(
+                    key: ValueKey('set-toggle-$setIndex'),
                     padding: EdgeInsets.zero,
                     style: IconButton.styleFrom(
                       backgroundColor: done || skipped
@@ -1807,6 +2349,42 @@ class _WorkoutSetRow extends StatelessWidget {
                 ),
               ],
             ),
+            for (
+              var dropIndex = 0;
+              dropIndex < set.dropSets.length;
+              dropIndex++
+            )
+              Padding(
+                padding: const EdgeInsets.only(left: 40, top: 6),
+                child: _DropSetRow(
+                  parentIndex: setIndex,
+                  dropIndex: dropIndex,
+                  drop: set.dropSets[dropIndex],
+                  unit: unit,
+                  accented: done,
+                  activeWeight:
+                      activeTarget?.matches(
+                        exerciseIndex,
+                        setIndex,
+                        _SetField.weight,
+                        set.dropSets[dropIndex].id,
+                      ) ??
+                      false,
+                  activeReps:
+                      activeTarget?.matches(
+                        exerciseIndex,
+                        setIndex,
+                        _SetField.reps,
+                        set.dropSets[dropIndex].id,
+                      ) ??
+                      false,
+                  editBuffer: editBuffer,
+                  onWeight: () => onDropWeight(set.dropSets[dropIndex].id),
+                  onReps: () => onDropReps(set.dropSets[dropIndex].id),
+                  onToggle: () => onDropToggle(set.dropSets[dropIndex].id),
+                  onDelete: () => onDropDelete(set.dropSets[dropIndex].id),
+                ),
+              ),
             if (set.note.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(left: 38, top: 5),
@@ -1814,10 +2392,7 @@ class _WorkoutSetRow extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     set.note,
-                    style: TextStyle(
-                      color: done ? Colors.white70 : _WorkoutColors.muted,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: muted, fontSize: 12),
                   ),
                 ),
               ),
@@ -1826,12 +2401,9 @@ class _WorkoutSetRow extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '计划 ${_format(set.planned.weightKg)}kg × '
-                  '${set.planned.reps} @${_format(set.planned.rpe)}',
-                  style: TextStyle(
-                    color: done ? Colors.white70 : _WorkoutColors.muted,
-                    fontSize: 11,
-                  ),
+                  '计划 ${formatWeightValue(set.planned.weightKg, unit)}${unit.label} × '
+                  '${set.planned.reps} @${_formatMetric(set.planned.rpe)}',
+                  style: TextStyle(color: muted, fontSize: 11),
                 ),
               ),
             ),
@@ -1840,123 +2412,198 @@ class _WorkoutSetRow extends StatelessWidget {
       ),
     );
   }
-
-  String _format(double value) =>
-      value == value.roundToDouble() ? value.toInt().toString() : '$value';
 }
 
-class _MetricValueField extends StatefulWidget {
-  const _MetricValueField({
-    required this.fieldKey,
-    required this.inputKey,
-    required this.valueKey,
-    required this.value,
-    required this.label,
-    required this.enabled,
-    this.accented = false,
-    required this.onChanged,
-    this.picker,
+class _DropSetRow extends StatelessWidget {
+  const _DropSetRow({
+    required this.parentIndex,
+    required this.dropIndex,
+    required this.drop,
+    required this.unit,
+    required this.accented,
+    required this.activeWeight,
+    required this.activeReps,
+    required this.editBuffer,
+    required this.onWeight,
+    required this.onReps,
+    required this.onToggle,
+    required this.onDelete,
   });
 
-  final Key fieldKey;
-  final Key inputKey;
-  final Key valueKey;
-  final double value;
-  final String label;
-  final bool enabled;
+  final int parentIndex;
+  final int dropIndex;
+  final PerformedDropSet drop;
+  final WeightUnit unit;
   final bool accented;
-  final ValueChanged<double> onChanged;
-
-  /// When set, the field is read-only and tapping opens a picker sheet.
-  final Future<double?> Function(BuildContext context, double current)? picker;
-
-  @override
-  State<_MetricValueField> createState() => _MetricValueFieldState();
-}
-
-class _MetricValueFieldState extends State<_MetricValueField> {
-  late final TextEditingController _controller = TextEditingController(
-    text: _formatMetric(widget.value),
-  );
-  final FocusNode _focusNode = FocusNode();
-
-  @override
-  void didUpdateWidget(covariant _MetricValueField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.value == oldWidget.value) return;
-    // Editable fields own their text while focused; picker fields never do.
-    if (widget.picker == null && _focusNode.hasFocus) return;
-    final text = _formatMetric(widget.value);
-    if (_controller.text != text) {
-      _controller.text = text;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
+  final bool activeWeight;
+  final bool activeReps;
+  final String editBuffer;
+  final VoidCallback onWeight;
+  final VoidCallback onReps;
+  final VoidCallback onToggle;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
-    final picker = widget.picker;
-    final interactive = widget.enabled;
-    return _MetricCell(
-      fieldKey: widget.fieldKey,
-      valueKey: widget.valueKey,
-      label: widget.label,
-      accented: widget.accented,
-      showChevron: picker != null,
-      child: TextField(
-        key: widget.inputKey,
-        controller: _controller,
-        focusNode: _focusNode,
-        readOnly: !interactive || picker != null,
-        canRequestFocus: picker == null,
-        showCursor: picker == null && interactive,
-        enableInteractiveSelection: picker == null,
-        textAlign: TextAlign.center,
-        textAlignVertical: TextAlignVertical.center,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        cursorColor: widget.accented ? Colors.white : _WorkoutColors.accent,
-        strutStyle: const StrutStyle(
-          fontFamily: 'BarlowCondensed',
-          fontSize: 20,
-          height: 1,
-          forceStrutHeight: true,
+    final weight = drop.weightKg ?? 0;
+    final reps = drop.reps;
+    return Container(
+      key: ValueKey('drop-row-$parentIndex-$dropIndex'),
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: accented
+            ? Colors.white.withValues(alpha: 0.12)
+            : AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: accented
+              ? Colors.white.withValues(alpha: 0.24)
+              : _WorkoutColors.line,
         ),
-        style: TextStyle(
-          fontFamily: 'BarlowCondensed',
-          fontSize: 20,
-          height: 1,
-          fontWeight: FontWeight.w800,
-          color: widget.accented ? Colors.white : AppColors.ink,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accented
+                  ? Colors.white.withValues(alpha: 0.18)
+                  : AppColors.plateBlue.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Text(
+              '递${dropIndex + 1}',
+              style: AppType.dataSmall.copyWith(
+                fontWeight: FontWeight.w800,
+                color: accented ? Colors.white : AppColors.plateBlue,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: _MetricValueCell(
+              fieldKey: ValueKey('drop-weight-field-$parentIndex-$dropIndex'),
+              valueKey: ValueKey('drop-weight-value-$parentIndex-$dropIndex'),
+              label: unit.label,
+              text: activeWeight && editBuffer.isNotEmpty
+                  ? editBuffer
+                  : (drop.weightKg == null
+                        ? '--'
+                        : formatWeightValue(weight, unit)),
+              accented: accented,
+              active: activeWeight,
+              height: 46,
+              onTap: onWeight,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: _MetricValueCell(
+              fieldKey: ValueKey('drop-reps-field-$parentIndex-$dropIndex'),
+              valueKey: ValueKey('drop-reps-value-$parentIndex-$dropIndex'),
+              label: '次',
+              text: activeReps && editBuffer.isNotEmpty
+                  ? editBuffer
+                  : (reps == null ? '--' : '$reps'),
+              accented: accented,
+              active: activeReps,
+              height: 46,
+              onTap: onReps,
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 32,
+            height: 46,
+            child: IconButton.filled(
+              key: ValueKey('drop-done-$parentIndex-$dropIndex'),
+              padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(
+                backgroundColor: drop.done
+                    ? _WorkoutColors.success
+                    : _WorkoutColors.line,
+                foregroundColor: drop.done
+                    ? Colors.white
+                    : _WorkoutColors.muted,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              onPressed: onToggle,
+              icon: const Icon(Icons.check, size: 18),
+            ),
+          ),
+          SizedBox(
+            width: 26,
+            height: 46,
+            child: IconButton(
+              key: ValueKey('drop-delete-$parentIndex-$dropIndex'),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              onPressed: onDelete,
+              icon: Icon(
+                Icons.close,
+                size: 18,
+                color: accented ? Colors.white70 : _WorkoutColors.muted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricValueCell extends StatelessWidget {
+  const _MetricValueCell({
+    required this.fieldKey,
+    required this.valueKey,
+    required this.label,
+    required this.text,
+    required this.accented,
+    required this.active,
+    required this.onTap,
+    this.showChevron = false,
+    this.height = 62,
+  });
+
+  final Key fieldKey;
+  final Key valueKey;
+  final String label;
+  final String text;
+  final bool accented;
+  final bool active;
+  final bool showChevron;
+  final double height;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: _MetricCell(
+        fieldKey: fieldKey,
+        valueKey: valueKey,
+        label: label,
+        accented: accented,
+        active: active,
+        showChevron: showChevron,
+        height: height,
+        child: Text(
+          text,
+          maxLines: 1,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'BarlowCondensed',
+            fontSize: height < 56 ? 18 : 20,
+            height: 1,
+            fontWeight: FontWeight.w800,
+            color: accented ? Colors.white : AppColors.ink,
+          ),
         ),
-        decoration: const InputDecoration(
-          filled: false,
-          isCollapsed: true,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          focusedErrorBorder: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
-        ),
-        onTap: picker == null || !interactive
-            ? null
-            : () async {
-                final picked = await picker(context, widget.value);
-                if (picked != null) widget.onChanged(picked);
-              },
-        onChanged: picker != null
-            ? null
-            : (text) {
-                final parsed = double.tryParse(text);
-                if (parsed != null) widget.onChanged(parsed);
-              },
       ),
     );
   }
@@ -1969,7 +2616,9 @@ class _MetricCell extends StatelessWidget {
     required this.label,
     required this.child,
     required this.accented,
+    required this.active,
     this.showChevron = false,
+    this.height = 62,
   });
 
   final Key fieldKey;
@@ -1977,29 +2626,39 @@ class _MetricCell extends StatelessWidget {
   final String label;
   final Widget child;
   final bool accented;
+  final bool active;
   final bool showChevron;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
+    final labelHeight = height < 56 ? 15.0 : 20.0;
     return SizedBox(
       key: fieldKey,
-      height: 62,
+      height: height,
       child: Container(
         decoration: BoxDecoration(
-          color: accented
+          color: active
+              ? (accented
+                    ? Colors.white.withValues(alpha: 0.2)
+                    : AppColors.plateBlue.withValues(alpha: 0.08))
+              : accented
               ? Colors.white.withValues(alpha: 0.13)
               : _WorkoutColors.line.withValues(alpha: 0.2),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: accented
+            color: active
+                ? (accented ? Colors.white : AppColors.plateBlue)
+                : accented
                 ? Colors.white.withValues(alpha: 0.3)
                 : _WorkoutColors.line,
+            width: active ? 1.6 : 1,
           ),
         ),
         child: Column(
           children: [
             SizedBox(
-              height: 20,
+              height: labelHeight,
               width: double.infinity,
               child: Stack(
                 alignment: Alignment.center,
@@ -2014,7 +2673,7 @@ class _MetricCell extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: accented ? Colors.white : _WorkoutColors.muted,
-                        fontSize: 11,
+                        fontSize: height < 56 ? 9 : 11,
                         height: 1,
                         fontWeight: FontWeight.w800,
                       ),
@@ -2034,13 +2693,9 @@ class _MetricCell extends StatelessWidget {
               ),
             ),
             Expanded(
+              key: valueKey,
               child: Center(
-                child: SizedBox(
-                  key: valueKey,
-                  height: 30,
-                  width: double.infinity,
-                  child: child,
-                ),
+                child: SizedBox(width: double.infinity, child: child),
               ),
             ),
           ],
@@ -2048,6 +2703,143 @@ class _MetricCell extends StatelessWidget {
       ),
     );
   }
+}
+
+class _RestTimerOverlay extends StatelessWidget {
+  const _RestTimerOverlay({
+    required this.remainingSeconds,
+    required this.totalSeconds,
+    required this.onAddTen,
+    required this.onSubtractTen,
+    required this.onFinish,
+    required this.onClose,
+  });
+
+  final int remainingSeconds;
+  final int totalSeconds;
+  final VoidCallback onAddTen;
+  final VoidCallback onSubtractTen;
+  final VoidCallback onFinish;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = totalSeconds <= 0 ? 1 : totalSeconds;
+    final progress = (remainingSeconds / total).clamp(0.0, 1.0);
+    return GestureDetector(
+      key: const ValueKey('rest-timer-overlay'),
+      behavior: HitTestBehavior.opaque,
+      onTap: onClose,
+      child: ColoredBox(
+        color: AppColors.carbon.withValues(alpha: 0.45),
+        child: Center(
+          child: GestureDetector(
+            onTap: () {},
+            child: Container(
+              width: 320,
+              padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(26),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '休息计时',
+                    style: AppType.dataSmall.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.carbon,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: 214,
+                    height: 214,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox.expand(
+                          child: CircularProgressIndicator(
+                            value: progress,
+                            strokeWidth: 10,
+                            strokeCap: StrokeCap.round,
+                            color: AppColors.plateBlue,
+                            backgroundColor: AppColors.surfaceMuted,
+                          ),
+                        ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _formatRestClock(remainingSeconds),
+                              style: AppType.dataHero.copyWith(
+                                fontSize: 58,
+                                height: 1,
+                                color: AppColors.carbon,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '目标 ${_formatRestClock(total)}',
+                              style: AppType.dataSmall.copyWith(
+                                color: AppColors.steel,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const ValueKey('rest-minus-ten'),
+                          onPressed: onSubtractTen,
+                          child: const Text('-10s'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const ValueKey('rest-plus-ten'),
+                          onPressed: onAddTen,
+                          child: const Text('+10s'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          key: const ValueKey('rest-finish'),
+                          onPressed: onFinish,
+                          child: const Text('完成'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '点空白处收起，计时继续',
+                    style: AppType.dataSmall.copyWith(color: AppColors.steel),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatRestClock(int seconds) {
+  final safe = seconds < 0 ? 0 : seconds;
+  final minutes = (safe ~/ 60).toString().padLeft(2, '0');
+  final rest = (safe % 60).toString().padLeft(2, '0');
+  return '$minutes:$rest';
 }
 
 String _formatMetric(double value) =>

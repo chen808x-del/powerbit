@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/format/weight_unit.dart';
+import '../../core/format/weight_unit_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../plan/training_plan.dart';
 import '../workout/workout_log.dart';
@@ -37,6 +39,7 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
             .toList();
         final points = TrainingStats.forLift(filtered, _lift);
         final allPoints = TrainingStats.forLift(completed, _lift);
+        final unit = ref.watch(weightUnitProvider);
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
@@ -67,7 +70,7 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
             ),
             const SizedBox(height: 8),
             const Text(
-              '统计口径：已结束训练中已勾选完成或已记录重量/次数的组，跳过与空组不计。',
+              '统计口径：已结束训练中的正式组（已勾选或已记录重量/次数）；热身组不计入容量与组数，递减组计入容量。',
               style: TextStyle(
                 color: AppColors.steel,
                 fontSize: 12,
@@ -83,33 +86,34 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
             else if (points.length == 1) ...[
               _SinglePointCard(
                 title: '${_lift.label}训练容量',
-                unit: 'kg',
+                unit: unit.label,
                 point: points.single,
-                value: points.single.volumeKg,
+                value: weightInUnit(points.single.volumeKg, unit),
                 onTap: () => _openWorkout(points.single),
               ),
               const SizedBox(height: 14),
               _SinglePointCard(
                 title: '${_lift.label}预估极限',
-                unit: 'kg',
+                unit: unit.label,
                 point: points.single,
-                value: points.single.estimatedOneRepMaxKg,
+                value: weightInUnit(points.single.estimatedOneRepMaxKg, unit),
                 onTap: () => _openWorkout(points.single),
               ),
             ] else ...[
               _ChartCard(
                 title: '${_lift.label}训练容量',
-                unit: 'kg',
+                unit: unit.label,
                 points: points,
-                selector: (point) => point.volumeKg,
+                selector: (point) => weightInUnit(point.volumeKg, unit),
                 onPointTap: (point) => _openWorkout(point),
               ),
               const SizedBox(height: 14),
               _ChartCard(
                 title: '${_lift.label}预估极限',
-                unit: 'kg',
+                unit: unit.label,
                 points: points,
-                selector: (point) => point.estimatedOneRepMaxKg,
+                selector: (point) =>
+                    weightInUnit(point.estimatedOneRepMaxKg, unit),
                 onPointTap: (point) => _openWorkout(point),
               ),
             ],
@@ -120,6 +124,7 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
   }
 
   void _openWorkout(TrainingPoint point) {
+    final unit = ref.read(weightUnitProvider);
     showModalBottomSheet<void>(
       context: context,
       builder: (context) => SafeArea(
@@ -127,7 +132,8 @@ class _TrainingStatsViewState extends ConsumerState<TrainingStatsView> {
           leading: const Icon(Icons.fitness_center, color: AppColors.ember),
           title: Text(DateFormat('M月d日').format(point.date)),
           subtitle: Text(
-            '容量 ${_number(point.volumeKg)} kg · 预估极限 ${_number(point.estimatedOneRepMaxKg)} kg',
+            '容量 ${_number(weightInUnit(point.volumeKg, unit))} ${unit.label}'
+            ' · 预估极限 ${_number(weightInUnit(point.estimatedOneRepMaxKg, unit))} ${unit.label}',
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {

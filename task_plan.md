@@ -1,13 +1,13 @@
-# Task Plan: Fit the home screen on one page and fix workout, journal and stats defects
+# Task Plan: Add an in-app training keypad, day-aware workout status and draggable rest timer
 
 ## Goal
-Fit the home screen without scrolling, expose every training of the day, remove redundant page titles, align the workout metric columns, repair statistics, add journal deletion and blank-day training entry points, and keep workout exit and completion behaviour predictable.
+Replace the phone keyboard during set editing with an in-app keypad (units, warm-up sets, drop sets, duplicate and copy actions), judge workout status by date first, make the rest timer draggable and expandable in the app palette, and keep statistics honest about warm-up and drop sets.
 
 ## Next Step
-Wait for the user's smoke test of the verified 1.2.6 packages.
+Wait for the user's smoke test of 1.2.7 before committing or releasing further changes.
 
 ## Current Phase
-Phase 34
+Phase 35
 
 ## Phases
 
@@ -222,6 +222,18 @@ Phase 34
 - [x] Build and verify Android, Windows and installer artifacts for 1.2.6
 - **Status:** complete
 
+### Phase 35: In-app keypad, day-aware status and rest timer
+- [x] Decide the 完成/返回 rule from the training date and completion tick
+- [x] Add warm-up and drop-set data with backward-compatible JSON
+- [x] Build the in-app keypad and wire it into workout and plan editing
+- [x] Make the rest ring draggable with an enlarged overlay in the app palette
+- [x] Add a remembered kg/lb preference while storing kilograms
+- [x] Apply warm-up and drop-set rules to volume, set counts and one-rep-max
+- [x] Add widget, rule and screenshot coverage
+- [x] Run formatting, analysis and the complete test suite
+- [x] Build and verify Android, Windows and installer artifacts for 1.2.7
+- **Status:** complete
+
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
@@ -249,9 +261,16 @@ Phase 34
 | Create blank workouts for journal days without a plan | Users train off-plan; a blank record is the least surprising way to log it. |
 | Count recorded pending sets as performed | The user records weights but does not tick every set; statistics and volume must reflect real work. |
 | Show single-point statistics as value cards | A one-point line chart is unreadable and fl_chart collapses the axis range. |
+| Judge workout status by date before the stored status | A past training is finished whether or not the user ticked the last box; only today's tick distinguishes in progress from completed. |
+| Keep the phone keyboard for the correction page | Old records are edited rarely and the system keyboard is familiar there; new training entry uses the in-app keypad. |
+| Render drop sets as indented child rows | The parent working set and its drop sets stay one visual unit while each drop remains independently editable. |
+| Store all weights in kilograms | Unit switching stays a display concern and keeps sync, backups and statistics consistent. |
 
 ## Errors Encountered
 | Error | Resolution |
 |-------|------------|
 | Weekly diff header was below the fixed action bar in the compact test viewport | Scroll the header into view before tapping. |
 | Navigation test lacked a Riverpod scope after background-job listening was added | Wrap the test app in `ProviderScope`. |
+| Rewriting a Dart file through `Set-Content` broke its UTF-8 Chinese strings | Restore the file from Git and re-apply changes with the edit tool. |
+| The exercise card starts collapsed, so `weight-field-0` did not exist | Tap the exercise name to expand it before touching a set field. |
+| A two-set exercise with one warm-up shows `已完成 0 / 1 组` | The denominator counts working sets, matching the PRD rule. |

@@ -238,3 +238,31 @@ Navigation: a loaded bottom rail with one highlighted plate
 - The selected bottom navigation label uses plate blue in both themes instead of white so it stays readable on the light page background.
 - The plan page keeps a single status line rendered as a plain heading with the same size, weight and colour as `计划库`; the rail and the large title are gone.
 - The journal calendar row extent dropped from 94 to 76 with tighter internal spacing; the date, volume badge and part chips keep their font sizes so they stay legible and do not overlap.
+
+## 2026-11-08 In-app keypad, day-aware status and draggable rest timer
+
+### Why the phone keyboard had to go
+
+- Every numeric input was a `TextField` with `TextInputType.number`, so entering a set covered the set rows with the OS keyboard. The app already had a strong "load sheet" visual language, but no numeric surface of its own; the keypad doubles as the place where warm-up, drop sets and copy actions live.
+- The system keyboard is still used on the correction page and in dialogs, where the user edits legacy data and expects the familiar keyboard.
+
+### Day-first status rule
+
+- A workout record only knows `inProgress`/`completed`. Because a user often finishes training without ticking the last box, the display now decides by date first: anything before today reads as completed, anything after today reads as not completed, and only today's record uses the stored tick to distinguish in progress from completed.
+- The same helper decides the header button: `完成` only for today with a planned session and not yet completed; every other case shows `返回`, which saves and leaves without changing the completion state.
+
+### Warm-up and drop sets
+
+- A warm-up is a set flag, not a special exercise: it renders with a `热` chip on the left, is excluded from `已完成 X / Y 组`, from volume and from one-rep-max, but still saves its weight and reps.
+- A drop set is a child of a working set with its own weight, reps and completion tick. Drop-set volume counts toward the training volume, but the set count only counts the parent working set. JSON defaults keep old records loadable.
+- `加一组` duplicates the active set together with its drop sets and inserts it directly below, so the copied block stays together. `一键改` copies weight, reps and RPE to the previous or next set.
+
+### Rest timer
+
+- The 70×70 ring is now a draggable bubble; its offset is clamped inside the overview area and kept in page state.
+- Tapping it opens a centered overlay with a 214px ring, an app-palette blue progress arc, `-10s`/`+10s` and `完成`; tapping any blank area closes the overlay while the countdown keeps running.
+
+### Units
+
+- Weights are always stored in kilograms. `WeightUnit` converts on display and on typed input; a typed value is rounded to 0.5 of the chosen unit before conversion so the stored kilogram value stays stable.
+- The preference lives in the existing `app_settings` key/value store under `weight_unit`, is toggled from the keypad or from `我的 → 训练偏好`, and survives restarts.
