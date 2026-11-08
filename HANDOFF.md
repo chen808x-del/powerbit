@@ -178,6 +178,17 @@ These behaviors are implemented and covered by tests:
   `Set-Content`/`Out-File`: they re-encode UTF-8 text and corrupt Chinese
   characters. Use `[System.IO.File]::WriteAllText` with a `UTF8Encoding($false)`,
   or the editor tools.
+- The user cares about wall-clock time and token cost. Do not silently run long
+  or expensive steps. Tell the user in chat, with a rough time estimate, before:
+  a full test suite when only some files matter, a release build (APK, Windows,
+  installer), screenshot batches, reading whole multi-thousand-line files, or
+  writing a large document in one pass. Prefer narrowing verification to the
+  touched areas on non-release rounds and doing docs plus builds once per
+  release.
+- Always restate the request as a short, concrete requirement list (placement,
+  default behavior, edge cases, what must NOT change) and ask to confirm it
+  before implementing, instead of filling gaps with guesses. Ask about
+  user-visible choices only; resolve code facts by inspection.
 
 ## 8. Verification status
 
