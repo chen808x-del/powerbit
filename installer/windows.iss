@@ -1,5 +1,5 @@
 #define MyAppName "powerbit"
-#define MyAppVersion "1.2.7"
+#define MyAppVersion "1.2.8"
 #define MyAppPublisher "Personal"
 #define MyAppExeName "powerlifting_tracker.exe"
 
@@ -13,7 +13,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=powerbit-Setup-1.2.7
+OutputBaseFilename=powerbit-Setup-1.2.8
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

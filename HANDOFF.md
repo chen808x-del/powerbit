@@ -1,14 +1,14 @@
 # powerbit Handoff
 
-Last updated: 2026-11-08
+Last updated: 2026-11-09
 
 ## 1. Project location
 
 - Project: `C:\Users\ASUS\Desktop\fitbit`
 - Product name: `powerbit`
 - Platform: Flutter, Android and Windows
-- Current version: `1.2.7+21`
-- Latest stable commit: the `1.2.6` release commit on `main` (see `git log -1`); the 1.2.7 work is uncommitted
+- Current version: `1.2.8+22`
+- Latest stable commit: the `1.2.8` release commit on `main` (see `git log -1`)
 
 Use the existing project directory when starting another agent. Do not create a
 new copy unless work must move to another computer.
@@ -27,15 +27,15 @@ decision recorded in this file or in `findings.md`.
 
 ## 3. Current working-tree state
 
-At handoff time, the latest commit contains the complete 1.2.6 release, including
+At handoff time, the latest commit contains the complete 1.2.8 release, including
 its artifacts under `dist/`.
 
 The working tree contains **unstaged deletions of legacy release files under
 `dist/`**. These deletions were not included in the latest commit. Do not
 restore, commit, or otherwise change them without explicit user approval.
 
-`dist/` also still holds the superseded `powerbit-1.2.5` artifacts; leave them in
-place unless the user asks to prune them.
+`dist/` also still holds the superseded `powerbit-1.2.5`, `powerbit-1.2.6` and
+`powerbit-1.2.7` artifacts; leave them in place unless the user asks to prune them.
 
 Run a fresh status check before making changes:
 
@@ -149,7 +149,7 @@ These behaviors are implemented and covered by tests:
   between in progress and completed. The journal calendar, the day picker and
   the header share this rule.
 - Set editing uses the in-app keypad instead of the phone keyboard on the workout
-  page and the plan editor; the correction page keeps the system keyboard.
+  page, the plan editor and the correction page.
 - The keypad switches kg/lb globally, marks a set as a warm-up (`热`), creates
   drop sets under the active set, duplicates the active set with its drop sets
   (`加一组`), copies weight/reps/RPE to the neighbouring set (`一键改 ↑/↓`), and
@@ -160,7 +160,12 @@ These behaviors are implemented and covered by tests:
   enlarged overlay in the app palette; closing the overlay keeps the countdown.
 - Weights are stored in kilograms; the kg/lb preference is remembered in
   `app_settings` and can be changed from the keypad or `我的 → 训练偏好`.
-
+- The home card draws one block per working set of the day's training and lights a block for each completed set; rest days show no row, and a workout whose working sets are all ticked reads 今日已完成 and opens the log detail.
+- PlanProgressBar shows N% · 已完成 A / 共 B 次训练 from finished trainings over the plan's total sessions; a workout created ahead of its date does not count.
+- The pencil next to the plan name renames the plan; the dialog is prefilled and an empty name is refused.
+- Action notes show as text until their pencil is tapped, on both the workout page and the correction page.
+- The correction page edits every kg/次数/RPE value on the in-app keypad, supports 加一组, deleting a set (which removes the exercise at zero sets), 添加动作 from the common list or a custom name (default 20 kg × 8 @ RPE 8, not ticked), grey future-day ticks with 训练还没开始哦，不能完成, and starts a rest countdown when a working set is ticked.
+- An empty workout opens no correction page: 编辑 only shows 还没有动作，先添加动作吧.
 ## 7. Important user expectations
 
 - Confirm ambiguous behavior before implementing whenever the user asks for a
@@ -196,27 +201,30 @@ Latest checks:
 
 - Dart formatting: passed, no changes required
 - `flutter analyze`: passed, no issues
-- Full `flutter test`: passed, 127 tests
-- Home layout: no scrolling required at 360×792 and 390×844
-- Rest-day workout exit: minimize returns home with no blank screen; `返回` lands on the journal day
+- Full `flutter test`: passed, 141 tests
+- Home set blocks: one block per working set, lit per completed set, rest days show none
+- Plan progress: `N% · 已完成 1 / 共 4 次训练`; a future-dated blank record is ignored
+- Plan rename: pencil opens a prefilled dialog, saves, refuses an empty name
+- Notes pencil: the field appears only after tapping the pencil
+- Correction page: app keypad, 加一组, delete down to zero removes the exercise, common/custom exercises default to 20 kg × 8 @ RPE 8, future ticks stay grey, ticking a working set starts `03:00` and counts down
 - Android release build: passed
-- APK metadata: version `1.2.7`, versionCode `21`, label `powerbit`
+- APK metadata: version `1.2.8`, versionCode `22`, label `powerbit`
 - APK signature: passed with APK Signature Scheme v2
 - Windows release build: passed
 - Windows installer: passed
-- Installed Windows runtime: uninstall entry reports `1.2.7`, window title `powerbit`, launched against the existing database
-- Existing local database retained through the Windows upgrade; main file hash `E0E81A98D2D6703DB9DBB039646DD84F1150AF8DCD876E7F346D17D781A21900` unchanged, 14 records, SQLite integrity check `ok`
+- Installed Windows runtime: uninstall entry reports `1.2.8`, window title `powerbit`, launched against the existing database
+- Existing local database retained through the Windows upgrade; main file hash `3C0E0CAFFE35A58E16E3D2F6AE7E24BD2EB920FEF57B2830C27782EAD13EB6A0` unchanged, 21 records, SQLite integrity check `ok`
 
 Artifacts:
 
-- `dist/powerbit-1.2.7.apk`
-- `dist/powerbit-Setup-1.2.7.exe`
+- `dist/powerbit-1.2.8.apk`
+- `dist/powerbit-Setup-1.2.8.exe`
 
 SHA-256:
 
 ```text
-9C4197CD984743117B616CDF4939F977C3B59CF7E06B2B3D9CDD5B018C32C867  powerbit-1.2.7.apk
-A62F60EE7451E68FF33D4E39E151942AD395163D169EDB41963790307D8CAAD1  powerbit-Setup-1.2.7.exe
+976CE53942ABFE589E07DF297D8A34CE8C2ADB70D35D0D707E4DE6F17D2AB8ED  powerbit-1.2.8.apk
+8DB4D9055014B1DFA2E2ADED9FEC746E2E7E2FB6116A7091F7CEAC754497391A  powerbit-Setup-1.2.8.exe
 ```
 
 ## 9. Build and test commands
@@ -239,7 +247,7 @@ Build the Windows installer after the Windows release build:
 Copy the Android artifact to its release name:
 
 ```powershell
-Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "dist\powerbit-1.2.7.apk" -Force
+Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "dist\powerbit-1.2.8.apk" -Force
 ```
 
 If the version changes, update:

@@ -212,6 +212,14 @@ class PlanRepository {
     );
   }
 
+  /// Renames a plan. Returns false when the name is blank or unchanged.
+  Future<bool> renamePlan(TrainingPlan plan, String name) async {
+    final next = name.trim();
+    if (next.isEmpty || next == plan.name) return false;
+    await updatePlan(plan.copyWith(name: next));
+    return true;
+  }
+
   TrainingPlan applyMissedAction(
     TrainingPlan plan,
     String sessionId,

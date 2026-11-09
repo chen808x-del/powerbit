@@ -624,6 +624,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('深蹲'), findsOneWidget);
     expect(find.text('组间休息'), findsNothing);
+    await _captureWidget(tester, captureKey, 'workout-overview-390x844.png');
     expect(find.byType(TextField), findsNothing);
     expect(find.byKey(const ValueKey('workout-keypad')), findsNothing);
 
@@ -725,6 +726,20 @@ void main() {
     expect(find.text('105'), findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
 
+    // Notes stay out of the way until the pencil is tapped.
+    expect(find.byKey(const ValueKey('exercise-notes-field')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('exercise-notes-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exercise-notes-field')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('exercise-notes-field')),
+      '节奏 3-1-1',
+    );
+    await tester.tap(find.byKey(const ValueKey('exercise-notes-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exercise-notes-field')), findsNothing);
+    expect(find.text('节奏 3-1-1'), findsOneWidget);
+
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
 
@@ -771,24 +786,54 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('跳过本组'));
     await tester.pumpAndSettle();
+
+    final skippedRow = tester.widget<Container>(
+      find.byKey(const ValueKey('workout-set-row-0')),
+    );
+    expect(
+      (skippedRow.decoration! as BoxDecoration).color,
+      isNot(AppColors.plateGreen),
+    );
     expect(find.byIcon(Icons.undo), findsOneWidget);
     await tester.tap(find.byIcon(Icons.undo));
     await tester.pumpAndSettle();
+    expect(
+      (tester
+                  .widget<Container>(
+                    find.byKey(const ValueKey('workout-set-row-0')),
+                  )
+                  .decoration!
+              as BoxDecoration)
+          .color,
+      isNot(AppColors.plateGreen),
+    );
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
+    final restoredRow = tester.widget<Container>(
+      find.byKey(const ValueKey('workout-set-row-0')),
+    );
+    expect(
+      (restoredRow.decoration! as BoxDecoration).color,
+      AppColors.plateGreen,
+    );
 
     await tester.tap(find.text('最小化'));
     await tester.pumpAndSettle();
-    expect(find.text('训练进行中'), findsOneWidget);
-    await tester.tap(find.text('返回训练'));
+
+    expect(_homeSegmentColors(tester), [AppColors.plateGreen]);
+    expect(find.text('今日已完成'), findsOneWidget);
+
+    await tester.tap(find.text('查看训练记录'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('深蹲'));
     await tester.pumpAndSettle();
-
+    await tester.pumpAndSettle();
     await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     await tester.tap(find.text('结束训练'));
     await tester.pumpAndSettle();
+
     expect(find.text('完成训练？'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '完成训练'));
     await tester.pumpAndSettle();
@@ -873,6 +918,7 @@ void main() {
 
     await tester.tap(find.text('最小化'));
     await tester.pumpAndSettle();
+
     expect(find.text('训练进行中'), findsOneWidget);
     await tester.tap(find.text('返回训练'));
     await tester.pumpAndSettle();
@@ -936,6 +982,147 @@ void main() {
     expect(headline.style?.color, library.style?.color);
     expect(tester.takeException(), isNull);
     await _captureWidget(tester, captureKey, 'plan-390x844.png');
+  });
+
+  testWidgets('the plan card shows finished training as a percentage', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final plan = _simplePlan(
+      id: 'progress-plan',
+      name: '进度计划',
+      status: TrainingPlanStatus.active,
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+    // One finished day and one record created ahead of its date: only the
+    // finished one may count towards the progress bar.
+    final startedAt = DateTime.now().toUtc();
+    for (final entry in [
+      (plan.sessions.first, WorkoutStatus.completed, DateTime.now()),
+      (plan.sessions[1], WorkoutStatus.inProgress, plan.sessions[1].date),
+    ]) {
+      database.putRecord(
+        id: 'workout_${entry.$1.id}',
+        kind: 'workout_log',
+        payload: WorkoutLog(
+          id: 'workout_${entry.$1.id}',
+          planId: plan.id,
+          sessionId: entry.$1.id,
+          date: entry.$3,
+          status: entry.$2,
+          startedAt: startedAt,
+          exercises: const [],
+        ).toJson(),
+      );
+    }
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('计划'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final total = plan.sessions.length;
+    final percent = (100 / total).round();
+    expect(find.text('$percent% · 已完成 1 / 共 $total 次训练'), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-progress-bar')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the plan name can be renamed from its pencil', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final plan = _simplePlan(
+      id: 'rename-plan',
+      name: '旧计划名',
+      status: TrainingPlanStatus.active,
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('计划'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('旧计划名'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('plan-rename-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('修改计划名称'), findsOneWidget);
+    final field = find.byKey(const ValueKey('plan-rename-field'));
+    expect(tester.widget<TextField>(field).controller?.text, '旧计划名');
+
+    await tester.enterText(field, '新计划名');
+    await tester.tap(find.byKey(const ValueKey('plan-rename-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('新计划名'), findsWidgets);
+    expect(find.text('旧计划名'), findsNothing);
+    final stored = database.getRecord('rename-plan')!.payload;
+    expect(stored['name'], '新计划名');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the plan rename dialog refuses an empty name', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final plan = _simplePlan(
+      id: 'rename-empty-plan',
+      name: '保持原名',
+      status: TrainingPlanStatus.active,
+    );
+    database.putRecord(
+      id: plan.id,
+      kind: 'training_plan',
+      payload: plan.toJson(),
+    );
+
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('计划'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('plan-rename-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('plan-rename-field')),
+      '   ',
+    );
+    await tester.tap(find.byKey(const ValueKey('plan-rename-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('计划名称不能为空'), findsOneWidget);
+    expect(database.getRecord('rename-empty-plan')!.payload['name'], '保持原名');
   });
 
   testWidgets(
@@ -1045,6 +1232,17 @@ Future<void> _captureWidget(
     await File('${directory.path}${Platform.pathSeparator}$name')
         .writeAsBytes(data!.buffer.asUint8List());
   });
+}
+
+/// Colours of the home card's per-set segments, in order.
+List<Color> _homeSegmentColors(WidgetTester tester) {
+  final track = find.byKey(const ValueKey('home-set-segments'));
+  return tester
+      .widgetList<Container>(
+        find.descendant(of: track, matching: find.byType(Container)),
+      )
+      .map((cell) => (cell.decoration! as BoxDecoration).color!)
+      .toList();
 }
 
 double _homeScrollExtent(WidgetTester tester) {

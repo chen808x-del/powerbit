@@ -188,6 +188,7 @@ class PerformedExercise {
 
   PerformedExercise copyWith({
     String? name,
+    LiftType? type,
     List<PerformedSet>? sets,
     String? notes,
     int? restSeconds,
@@ -195,7 +196,7 @@ class PerformedExercise {
     return PerformedExercise(
       id: id,
       name: name ?? this.name,
-      type: type,
+      type: type ?? this.type,
       sets: sets ?? this.sets,
       planned: planned,
       notes: notes ?? this.notes,

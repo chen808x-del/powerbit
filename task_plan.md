@@ -1,13 +1,13 @@
-# Task Plan: Add an in-app training keypad, day-aware workout status and draggable rest timer
+# Task Plan: Home set blocks, plan progress, renaming and a full correction editor
 
 ## Goal
-Replace the phone keyboard during set editing with an in-app keypad (units, warm-up sets, drop sets, duplicate and copy actions), judge workout status by date first, make the rest timer draggable and expandable in the app palette, and keep statistics honest about warm-up and drop sets.
+Show the real working sets on the home card, report plan progress as a finishing ratio, let plan names and action notes be edited behind a pencil, and give the correction page the in-app keypad, set and exercise editing, and a rest countdown.
 
 ## Next Step
-Wait for the user's smoke test of 1.2.7 before committing or releasing further changes.
+Wait for the user's smoke test of 1.2.8 before committing or releasing further changes.
 
 ## Current Phase
-Phase 35
+Phase 36
 
 ## Phases
 
@@ -234,9 +234,26 @@ Phase 35
 - [x] Build and verify Android, Windows and installer artifacts for 1.2.7
 - **Status:** complete
 
+### Phase 36: Home set blocks, plan progress, renaming and the correction editor
+- [x] Show one block per working set on the home card and light it as sets finish
+- [x] Replace the plan segmented track with a progress bar and percentage of finished trainings
+- [x] Rename a plan from the pencil next to its name
+- [x] Hide action notes behind a pencil on the workout and correction pages
+- [x] Rebuild the correction page with the in-app keypad, set/exercise editing and the common-exercise picker
+- [x] Start a rest countdown when a working set is ticked on the correction page
+- [x] Turn the enlarged rest ring's progress arc yellow
+- [x] Add widget, rule and screenshot coverage
+- [x] Run formatting, analysis and the complete test suite
+- [x] Build and verify Android, Windows and installer artifacts for 1.2.8
+- **Status:** complete
+
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
+| Home card shows working sets only | Warm-up sets are not part of the session's progress and would make the blocks misleading. |
+| Plan progress counts finished trainings | The plan's own denominator is sessions, so progress must read as finished sessions over total sessions. |
+| Correction page reuses the workout keypad | One number-entry experience everywhere keeps muscle memory between pages. |
+| Rest countdown starts only on working sets | A warm-up tick should not eat into working-set rest. |
 | Reuse the completed-workout card language | Keeps planned and performed data easy to compare while preserving the app's warm palette. |
 | Use a neutral dash for each planned row | Planned sets are neither completed nor skipped. |
 | Keep action notes in the exercise card | The AI's technical cues remain attached to the relevant movement. |

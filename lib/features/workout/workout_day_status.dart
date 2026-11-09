@@ -31,6 +31,26 @@ WorkoutDayStatus workoutDayStatus(WorkoutLog workout, {DateTime? now}) {
       : WorkoutDayStatus.inProgress;
 }
 
+/// Whether a stored workout counts as finished training.
+///
+/// A record that was created ahead of its date does not count: only finished
+/// ticks and days that have already been trained count, so scheduling a future
+/// day never inflates progress.
+bool isFinishedWorkout(WorkoutLog workout, {DateTime? now}) =>
+    workout.status == WorkoutStatus.completed ||
+    calendarDay(workout.date).isBefore(calendarDay(now ?? DateTime.now()));
+
+/// Whether every working set of the workout has been completed.
+bool allWorkingSetsDone(WorkoutLog workout) {
+  final working = [
+    for (final exercise in workout.exercises)
+      for (final set in exercise.sets)
+        if (set.isWorking) set,
+  ];
+  return working.isNotEmpty &&
+      working.every((set) => set.status == SetStatus.completed);
+}
+
 /// Whether the workout page offers 完成 instead of 返回.
 ///
 /// Finishing only makes sense for today's planned training day that has not
@@ -45,3 +65,10 @@ bool workoutCanFinish(
       isToday(workout.date, now: now) &&
       workout.status != WorkoutStatus.completed;
 }
+
+/// Whether set ticks can be toggled on the correction page.
+///
+/// Past and today's records can be ticked freely; a day that is still ahead
+/// only accepts data until its date arrives.
+bool workoutCanEditSets(WorkoutLog workout, {DateTime? now}) =>
+    !calendarDay(workout.date).isAfter(calendarDay(now ?? DateTime.now()));

@@ -212,6 +212,86 @@ class LoadTrack extends StatelessWidget {
   }
 }
 
+/// Continuous progress bar with the percentage label, used where a plan needs
+/// a precise reading instead of the segmented session track.
+class PlanProgressBar extends StatelessWidget {
+  const PlanProgressBar({
+    super.key,
+    required this.completed,
+    required this.total,
+    this.color = AppColors.plateBlue,
+    this.trackColor,
+    this.labelColor,
+  });
+
+  final int completed;
+  final int total;
+  final Color color;
+  final Color? trackColor;
+  final Color? labelColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = total <= 0 ? 0.0 : (completed / total).clamp(0.0, 1.0);
+    final percent = (value * 100).round();
+    return Semantics(
+      label: '计划完成进度',
+      value: '$percent%',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: SizedBox(
+              key: const ValueKey('plan-progress-bar'),
+              height: 10,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color:
+                          trackColor ??
+                          Theme.of(context).colorScheme.outlineVariant
+                              .withValues(alpha: 0.8),
+                    ),
+                  ),
+                  FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: value,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: AppMotion.respectingReducedMotion(
+                        context,
+                        AppMotion.deliberate,
+                      ),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, scale, child) => FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: scale,
+                        child: child,
+                      ),
+                      child: ColoredBox(color: color),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$percent% · 已完成 $completed / 共 $total 次训练',
+            key: const ValueKey('plan-progress-label'),
+            style: AppType.dataSmall.copyWith(
+              color: labelColor ?? AppColors.steel,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SleeveSurface extends StatelessWidget {
   const SleeveSurface({
     super.key,

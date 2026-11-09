@@ -1,5 +1,48 @@
 # Progress Log
 
+## Session: 2026-11-09
+
+### Home set blocks, plan progress, renaming and the correction editor (1.2.8)
+
+- **Status:** implementation complete, release verified
+- Requested changes:
+  - The home card's set blocks follow the real working-set count and light up as sets finish.
+  - The plan page replaces the segmented track with a progress bar and percentage.
+  - A pencil next to the plan name renames the plan.
+  - Notes only turn into a field after tapping a pencil.
+  - The correction page needs the in-app keypad, set/exercise editing, the common-exercise picker and a rest countdown.
+- Completed:
+  - `_WorkingSetSegments` / `_SetSegmentTrack` draw the home card blocks; rest days show no row; a workout whose working sets are all ticked reads 今日已完成 and opens the log detail.
+  - `PlanProgressBar` shows `N% · 已完成 A / 共 B 次训练`, counting only finished trainings (`isFinishedWorkout`).
+  - `PlanRepository.renamePlan` plus `_PlanRenameDialog` behind the pencil; empty names are refused.
+  - `_ExerciseNotes` and `_CorrectNotes` hide notes behind a pencil.
+  - `workout_correction_page.dart` rebuilt: in-app keypad per value, 加一组, 删除组 (removes the exercise at zero sets), 添加动作 with common exercises and a custom name, grey future-day ticks with the notice, and a rest countdown on ticking a working set.
+  - `MetricCell` / `MetricValueCell` shared between the workout and correction pages; the enlarged rest ring's arc is now yellow.
+  - Release version advanced to 1.2.8+22.
+- Verification:
+  - `dart format lib test` reported 0 changes; `flutter analyze` reported no issues; `flutter test` passed 141 tests.
+  - Screenshots for the correction page, its keypad and the workout overview were regenerated and reviewed.
+
+## Verification (1.2.8)
+
+| Check | Result |
+|------|--------|
+| Dart formatting | Passed, 0 changes required |
+| `flutter analyze` | Passed, no issues |
+| Full Flutter test suite | Passed, 141 tests |
+| Home set blocks | Passed; one block per working set, lit per completed set, rest days show none |
+| Plan progress | Passed; `N% · 已完成 1 / 共 4 次训练`, a future-dated blank record is ignored |
+| Plan rename | Passed; pencil opens a prefilled dialog, saves to the database, refuses an empty name |
+| Notes pencil | Passed; the field appears only after tapping the pencil and the text is kept |
+| Correction editing | Passed; keypad input without the phone keyboard, 加一组, delete to zero removes the exercise, common and custom exercises default to 20 kg × 8 @ RPE 8 |
+| Correction rest timer | Passed; ticking a working set starts `03:00` and counts down, warm-up sets do not, closing the bubble stops it |
+| Future day | Passed; tick stays grey and shows 训练还没开始哦，不能完成 |
+| Empty workout edit | Passed; 还没有动作，先添加动作吧 is shown instead of opening the correction page |
+| Android release APK | Passed; `dist/powerbit-1.2.8.apk`, version 1.2.8 (22), v2 signature, `powerbit` label |
+| Windows release build | Passed; `dist/powerbit-Setup-1.2.8.exe`, silent install, installed app launches and opens the existing database |
+| Database safety | Passed; `powerlifting.db` SHA-256 unchanged by install and launch, integrity check `ok`, records intact |
+
+
 ## Session: 2026-11-08
 
 ### In-app keypad, day-aware status and draggable rest timer (1.2.7)

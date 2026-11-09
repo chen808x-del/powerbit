@@ -266,3 +266,13 @@ Navigation: a loaded bottom rail with one highlighted plate
 
 - Weights are always stored in kilograms. `WeightUnit` converts on display and on typed input; a typed value is rounded to 0.5 of the chosen unit before conversion so the stored kilogram value stays stable.
 - The preference lives in the existing `app_settings` key/value store under `weight_unit`, is toggled from the keypad or from `我的 → 训练偏好`, and survives restarts.
+
+## 2026-11-09 Home set blocks, plan progress and the correction editor
+
+- The home card used to spend a progress row on the plan's overall schedule, which told the lifter nothing about the session in front of them. It now draws one block per working set of that day's training: planned sessions show the count, a started workout lights a block per completed set, and rest days show no row at all.
+- A day counts as finished for the card once every working set is ticked, even if the workout has not been closed with 完成训练 yet; skipping the remaining sets is enough. The card's button then reads 查看训练记录, while an unfinished workout goes back into the workout page instead of the log detail.
+- Plan progress is the ratio of finished trainings to the plan's total sessions rather than the ratio of elapsed dates. A workout record created ahead of its date (the blank-workout flow) must not count, so `isFinishedWorkout` treats only `completed` or a date that is already past as finished.
+- Renaming a plan needs a dialog that owns its `TextEditingController`. Disposing the controller in the caller right after `showDialog` returns throws "A TextEditingController was used after being disposed" while the dialog is still animating out, and this reproduces on device, not only in tests.
+- The correction page had to become a full editor: the in-app keypad for every kg/次数/RPE value, 加一组 copying the last set, 删除组 down to zero (which removes the exercise), 添加动作 with a fixed common-exercise list plus a custom name, notes behind a pencil, and a grey tick on future days with the notice 训练还没开始哦，不能完成. Ticking a working set starts the same rest countdown the workout page uses; warm-up sets do not.
+- Set rows, notes and the correction cells now share `MetricCell` / `MetricValueCell` so the workout page and the correction page cannot drift apart visually.
+- An empty workout is not worth a correction page: 编辑 shows 还没有动作，先添加动作吧 and stays on the day page.

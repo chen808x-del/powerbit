@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/design/metric_cell.dart';
 import '../../core/format/weight_unit.dart';
 import '../../core/format/weight_unit_provider.dart';
 import '../../core/theme/app_theme.dart';
@@ -830,7 +831,7 @@ class _WorkoutPageState extends ConsumerState<WorkoutPage> {
 
   Future<void> _chooseRpe(int exerciseIndex, int setIndex) async {
     final current = _workout!.exercises[exerciseIndex].sets[setIndex];
-    final rpe = await _pickRpe(
+    final rpe = await showRpeSheet(
       context,
       current.actualRpe ?? current.planned.rpe,
     );
@@ -1931,6 +1932,113 @@ class _RestTimerBubble extends StatelessWidget {
   }
 }
 
+/// Exercise note that stays read-only until the pencil is tapped, so the
+/// phone keyboard cannot pop up while a set value is being typed.
+class _ExerciseNotes extends StatefulWidget {
+  const _ExerciseNotes({required this.notes, required this.onChanged});
+
+  final String notes;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_ExerciseNotes> createState() => _ExerciseNotesState();
+}
+
+class _ExerciseNotesState extends State<_ExerciseNotes> {
+  late final TextEditingController _controller;
+  bool _editing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.notes);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ExerciseNotes oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_editing && oldWidget.notes != widget.notes) {
+      _controller.text = widget.notes;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _stopEditing() {
+    if (!_editing) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _editing = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_editing) {
+      return TextFormField(
+        key: const ValueKey('exercise-notes-field'),
+        controller: _controller,
+        autofocus: true,
+        maxLines: 3,
+        minLines: 1,
+        decoration: InputDecoration(
+          hintText: '输入动作备注',
+          prefixIcon: const Icon(Icons.edit_outlined),
+          suffixIcon: IconButton(
+            key: const ValueKey('exercise-notes-done'),
+            tooltip: '完成备注',
+            onPressed: _stopEditing,
+            icon: const Icon(Icons.check),
+          ),
+        ),
+        onChanged: widget.onChanged,
+        onTapOutside: (_) => _stopEditing(),
+      );
+    }
+    final hasNote = widget.notes.trim().isNotEmpty;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('exercise-notes-summary'),
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => setState(() => _editing = true),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  hasNote ? widget.notes : '点击输入动作备注',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: hasNote ? AppColors.carbon : _WorkoutColors.muted,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                key: const ValueKey('exercise-notes-edit'),
+                tooltip: '编辑动作备注',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => _editing = true),
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  size: 18,
+                  color: _WorkoutColors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ExerciseOverviewCard extends StatelessWidget {
   const _ExerciseOverviewCard({
     required this.exerciseIndex,
@@ -2071,12 +2179,8 @@ class _ExerciseOverviewCard extends StatelessWidget {
                       children: [
                         const Divider(height: 1),
                         const SizedBox(height: 12),
-                        TextFormField(
-                          initialValue: exercise.notes,
-                          decoration: const InputDecoration(
-                            hintText: '点击输入动作备注',
-                            prefixIcon: Icon(Icons.edit_outlined),
-                          ),
+                        _ExerciseNotes(
+                          notes: exercise.notes,
                           onChanged: onNotesChanged,
                         ),
                         const SizedBox(height: 12),
@@ -2301,7 +2405,7 @@ class _WorkoutSetRow extends StatelessWidget {
                     fieldKey: ValueKey('rpe-field-$setIndex'),
                     valueKey: ValueKey('rpe-value-$setIndex'),
                     label: 'RPE',
-                    text: _formatMetric(rpe),
+                    text: formatMetricValue(rpe),
                     accented: done,
                     active: false,
                     showChevron: true,
@@ -2402,7 +2506,7 @@ class _WorkoutSetRow extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   '计划 ${formatWeightValue(set.planned.weightKg, unit)}${unit.label} × '
-                  '${set.planned.reps} @${_formatMetric(set.planned.rpe)}',
+                  '${set.planned.reps} @${formatMetricValue(set.planned.rpe)}',
                   style: TextStyle(color: muted, fontSize: 11),
                 ),
               ),
@@ -2584,7 +2688,7 @@ class _MetricValueCell extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: _MetricCell(
+      child: MetricCell(
         fieldKey: fieldKey,
         valueKey: valueKey,
         label: label,
@@ -2592,6 +2696,8 @@ class _MetricValueCell extends StatelessWidget {
         active: active,
         showChevron: showChevron,
         height: height,
+        lineColor: _WorkoutColors.line,
+        mutedColor: _WorkoutColors.muted,
         child: Text(
           text,
           maxLines: 1,
@@ -2603,102 +2709,6 @@ class _MetricValueCell extends StatelessWidget {
             fontWeight: FontWeight.w800,
             color: accented ? Colors.white : AppColors.ink,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MetricCell extends StatelessWidget {
-  const _MetricCell({
-    required this.fieldKey,
-    required this.valueKey,
-    required this.label,
-    required this.child,
-    required this.accented,
-    required this.active,
-    this.showChevron = false,
-    this.height = 62,
-  });
-
-  final Key fieldKey;
-  final Key valueKey;
-  final String label;
-  final Widget child;
-  final bool accented;
-  final bool active;
-  final bool showChevron;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final labelHeight = height < 56 ? 15.0 : 20.0;
-    return SizedBox(
-      key: fieldKey,
-      height: height,
-      child: Container(
-        decoration: BoxDecoration(
-          color: active
-              ? (accented
-                    ? Colors.white.withValues(alpha: 0.2)
-                    : AppColors.plateBlue.withValues(alpha: 0.08))
-              : accented
-              ? Colors.white.withValues(alpha: 0.13)
-              : _WorkoutColors.line.withValues(alpha: 0.2),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: active
-                ? (accented ? Colors.white : AppColors.plateBlue)
-                : accented
-                ? Colors.white.withValues(alpha: 0.3)
-                : _WorkoutColors.line,
-            width: active ? 1.6 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            SizedBox(
-              height: labelHeight,
-              width: double.infinity,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.fade,
-                      softWrap: false,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: accented ? Colors.white : _WorkoutColors.muted,
-                        fontSize: height < 56 ? 9 : 11,
-                        height: 1,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  if (showChevron)
-                    Positioned(
-                      right: 2,
-                      top: 4,
-                      child: Icon(
-                        Icons.arrow_drop_down,
-                        size: 14,
-                        color: accented ? Colors.white70 : _WorkoutColors.muted,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Expanded(
-              key: valueKey,
-              child: Center(
-                child: SizedBox(width: double.infinity, child: child),
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -2765,7 +2775,7 @@ class _RestTimerOverlay extends StatelessWidget {
                             value: progress,
                             strokeWidth: 10,
                             strokeCap: StrokeCap.round,
-                            color: AppColors.plateBlue,
+                            color: AppColors.loadingYellow,
                             backgroundColor: AppColors.surfaceMuted,
                           ),
                         ),
@@ -2842,10 +2852,12 @@ String _formatRestClock(int seconds) {
   return '$minutes:$rest';
 }
 
-String _formatMetric(double value) =>
+/// Trims trailing zeros from a weight, rep or RPE value for display.
+String formatMetricValue(double value) =>
     value == value.roundToDouble() ? value.toInt().toString() : '$value';
 
-Future<double?> _pickRpe(BuildContext context, double current) {
+/// Half-step RPE picker shared by the workout page and the correction page.
+Future<double?> showRpeSheet(BuildContext context, double current) {
   final normalized = ((current * 2).round() / 2).clamp(5.0, 10.0);
   return showModalBottomSheet<double>(
     context: context,

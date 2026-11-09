@@ -11,6 +11,7 @@ import '../ai/ai_guard.dart';
 import '../journal/journal_detail_page.dart';
 import '../plan/plan_repository.dart';
 import '../plan/training_plan.dart';
+import '../workout/workout_day_status.dart';
 import '../workout/workout_log.dart';
 import '../workout/workout_repository.dart';
 
@@ -154,9 +155,18 @@ class _TodayEntry {
   final PlanSession? session;
   final WorkoutLog? workout;
 
-  bool get completed => workout?.status == WorkoutStatus.completed;
+  bool get completed {
+    final workout = this.workout;
+    return workout != null && workout.status == WorkoutStatus.completed;
+  }
 
   bool get inProgress => workout?.status == WorkoutStatus.inProgress;
+
+  /// Today's workout counts as done once every working set is ticked.
+  bool get allSetsDone {
+    final workout = this.workout;
+    return workout != null && allWorkingSetsDone(workout);
+  }
 
   String get title {
     final session = this.session;
@@ -188,7 +198,7 @@ class _TodayEntry {
     return '${workout.exercises.length} 个动作 · $sets 组';
   }
 
-  String get actionLabel => completed
+  String get actionLabel => completed || allSetsDone
       ? '查看'
       : inProgress
       ? '继续'
@@ -203,7 +213,7 @@ class _SingleTodayCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final workout = entry.workout;
-    if (workout != null && workout.status == WorkoutStatus.completed) {
+    if (workout != null && (entry.completed || entry.allSetsDone)) {
       return _CardFrame(
         accent: AppColors.plateGreen,
         eyebrow: '今日已完成',
@@ -213,7 +223,7 @@ class _SingleTodayCard extends ConsumerWidget {
             '${workout.comment?.isNotEmpty == true ? ' · ${workout.comment}' : ''}',
         button: '查看训练记录',
         onPressed: () => _openEntry(context, entry),
-        progress: _planProgress(ref.watch(activePlanProvider).value),
+        segments: _WorkingSetSegments.fromWorkout(workout),
       );
     }
     if (workout != null && workout.status == WorkoutStatus.inProgress) {
@@ -229,21 +239,10 @@ class _SingleTodayCard extends ConsumerWidget {
       description: entry.subtitle,
       button: '开始今天训练',
       onPressed: () => _openEntry(context, entry),
-      progress: _planProgress(ref.watch(activePlanProvider).value),
+      segments: entry.session == null
+          ? null
+          : _WorkingSetSegments.fromPlanned(_todayWorkingSets(entry)),
     );
-  }
-
-  double _planProgress(TrainingPlan? plan) {
-    if (plan == null || plan.sessions.isEmpty) return 0;
-    final today = _dateOnly(DateTime.now());
-    final reached = plan.sessions
-        .where(
-          (session) =>
-              session.date.isBefore(today) ||
-              session.date.isAtSameMomentAs(today),
-        )
-        .length;
-    return reached / plan.sessions.length;
   }
 }
 
@@ -278,7 +277,6 @@ class _RestDayCard extends ConsumerWidget {
                 '${next.exercises.map((item) => item.name).join('、')}',
       button: '查看计划',
       onPressed: () => context.go('/plan'),
-      progress: _restProgress(plan!, today),
     );
   }
 
@@ -287,18 +285,79 @@ class _RestDayCard extends ConsumerWidget {
       context.push('/plan/setup');
     }
   }
+}
 
-  double _restProgress(TrainingPlan plan, DateTime today) {
-    if (plan.sessions.isEmpty) return 0;
-    final reached = plan.sessions
-        .where(
-          (session) =>
-              session.date.isBefore(today) ||
-              session.date.isAtSameMomentAs(today),
-        )
-        .length;
-    return reached / plan.sessions.length;
+/// How many working sets a training has and how many of them are done.
+class _WorkingSetSegments {
+  const _WorkingSetSegments({required this.total, required this.completed});
+
+  factory _WorkingSetSegments.fromWorkout(WorkoutLog workout) {
+    final working = [
+      for (final exercise in workout.exercises)
+        for (final set in exercise.sets)
+          if (set.isWorking) set,
+    ];
+    return _WorkingSetSegments(
+      total: working.length,
+      completed: working
+          .where((set) => set.status == SetStatus.completed)
+          .length,
+    );
   }
+
+  factory _WorkingSetSegments.fromPlanned(Iterable<PlannedSet>? sets) {
+    final values = sets?.toList() ?? const <PlannedSet>[];
+    return _WorkingSetSegments(total: values.length, completed: 0);
+  }
+
+  final int total;
+  final int completed;
+}
+
+/// One cell per working set; completed sets fill in.
+class _SetSegmentTrack extends StatelessWidget {
+  const _SetSegmentTrack({
+    required this.segments,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final _WorkingSetSegments segments;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = segments.total.clamp(1, 60);
+    final filled = segments.completed.clamp(0, total);
+    return Semantics(
+      label: '完成组数',
+      value: '$filled/$total',
+      child: Row(
+        key: const ValueKey('home-set-segments'),
+        children: [
+          for (var index = 0; index < total; index++) ...[
+            if (index > 0) const SizedBox(width: 3),
+            Expanded(
+              child: Container(
+                height: 8,
+                decoration: BoxDecoration(
+                  color: index < filled ? color : trackColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Iterable<PlannedSet>? _todayWorkingSets(_TodayEntry entry) {
+  final session = entry.session;
+  if (session == null) return null;
+  return [for (final exercise in session.exercises) ...exercise.sets];
 }
 
 class _TodayEntryRow extends StatelessWidget {
@@ -401,14 +460,15 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
   @override
   Widget build(BuildContext context) {
     final elapsed = widget.workout.elapsedAt(DateTime.now());
-    final completed = widget.workout.exercises
-        .expand((exercise) => exercise.sets)
+    final working = [
+      for (final exercise in widget.workout.exercises)
+        for (final set in exercise.sets)
+          if (set.isWorking) set,
+    ];
+    final completed = working
         .where((set) => set.status == SetStatus.completed)
         .length;
-    final total = widget.workout.exercises
-        .expand((exercise) => exercise.sets)
-        .length;
-    final progress = total == 0 ? 0.0 : completed / total;
+    final total = working.length;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.carbon,
@@ -464,11 +524,13 @@ class _TrainingInProgressCardState extends State<_TrainingInProgressCard> {
                       style: const TextStyle(color: Colors.white70),
                     ),
                     const SizedBox(height: 12),
-                    LoadTrack(
-                      value: progress,
+                    _SetSegmentTrack(
+                      segments: _WorkingSetSegments(
+                        total: total,
+                        completed: completed,
+                      ),
                       color: AppColors.plateGreen,
                       trackColor: AppColors.darkSurfaceMuted,
-                      segments: 10,
                     ),
                     const SizedBox(height: 14),
                     SizedBox(
@@ -509,7 +571,7 @@ class _CardFrame extends StatelessWidget {
     required this.button,
     required this.onPressed,
     required this.accent,
-    this.progress,
+    this.segments,
   });
 
   final String eyebrow;
@@ -518,7 +580,7 @@ class _CardFrame extends StatelessWidget {
   final String button;
   final VoidCallback onPressed;
   final Color accent;
-  final double? progress;
+  final _WorkingSetSegments? segments;
 
   @override
   Widget build(BuildContext context) {
@@ -575,13 +637,12 @@ class _CardFrame extends StatelessWidget {
                         height: 1.45,
                       ),
                     ),
-                    if (progress != null) ...[
+                    if (segments != null && segments!.total > 0) ...[
                       const SizedBox(height: 12),
-                      LoadTrack(
-                        value: progress!,
+                      _SetSegmentTrack(
+                        segments: segments!,
                         color: accent,
                         trackColor: AppColors.darkSurfaceMuted,
-                        segments: 10,
                       ),
                     ],
                     const SizedBox(height: 14),

@@ -9,6 +9,9 @@ import '../ai/ai_guard.dart';
 import '../ai/clarification_dialogs.dart';
 import '../ai/clarification_repository.dart';
 import '../ai/plan_revision_job.dart';
+import '../workout/workout_day_status.dart';
+import '../workout/workout_log.dart';
+import '../workout/workout_repository.dart';
 import 'plan_models.dart';
 import 'plan_repository.dart';
 import 'plan_switch_sheet.dart';
@@ -145,6 +148,32 @@ class PlanPage extends ConsumerWidget {
     if (confirmed == true) {
       await ref.read(planDraftProvider.notifier).discard();
     }
+  }
+
+  static Future<void> renamePlan(
+    BuildContext context,
+    WidgetRef ref,
+    TrainingPlan plan,
+  ) async {
+    final next = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => _PlanRenameDialog(initialName: plan.name),
+    );
+    if (next == null || !context.mounted) return;
+    if (next.trim().isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('计划名称不能为空')));
+      return;
+    }
+    final renamed = await ref
+        .read(planRepositoryProvider)
+        .renamePlan(plan, next);
+    if (!context.mounted) return;
+    if (!renamed) return;
+    ref.invalidate(activePlanProvider);
+    ref.invalidate(trainingPlansProvider);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('已改名为“${next.trim()}”')));
   }
 
   Future<void> _openPlanSetup(BuildContext context, WidgetRef ref) async {
@@ -407,7 +436,59 @@ class _CandidatePlanCard extends StatelessWidget {
   }
 }
 
-class _ActivePlanCard extends StatelessWidget {
+/// Rename dialog that owns its controller, so the text field keeps working
+/// while the dialog's closing animation runs.
+class _PlanRenameDialog extends StatefulWidget {
+  const _PlanRenameDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_PlanRenameDialog> createState() => _PlanRenameDialogState();
+}
+
+class _PlanRenameDialogState extends State<_PlanRenameDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialName,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.of(context).pop(_controller.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('修改计划名称'),
+      content: TextField(
+        key: const ValueKey('plan-rename-field'),
+        controller: _controller,
+        autofocus: true,
+        maxLength: 40,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        decoration: const InputDecoration(hintText: '输入新的计划名称'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const ValueKey('plan-rename-confirm'),
+          onPressed: _submit,
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ActivePlanCard extends ConsumerWidget {
   const _ActivePlanCard({
     required this.plan,
     required this.onView,
@@ -419,21 +500,17 @@ class _ActivePlanCard extends StatelessWidget {
   final VoidCallback onNewPlan;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final today = DateTime.now();
-    final completedSessions = plan.sessions
-        .where(
-          (session) =>
-              session.date.isBefore(
-                DateTime(today.year, today.month, today.day),
-              ) ||
-              session.date.isAtSameMomentAs(
-                DateTime(today.year, today.month, today.day),
-              ),
-        )
+    final workouts =
+        ref.watch(workoutLogsProvider).value ?? const <WorkoutLog>[];
+    final finishedSessionIds = {
+      for (final workout in workouts)
+        if (isFinishedWorkout(workout)) workout.sessionId,
+    };
+    final finishedSessions = plan.sessions
+        .where((session) => finishedSessionIds.contains(session.id))
         .length;
-    final progress = completedSessions / plan.sessions.length;
     return SleeveSurface(
       color: AppColors.carbon,
       accent: AppColors.plateBlue,
@@ -452,12 +529,34 @@ class _ActivePlanCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Text(
-            plan.name,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  plan.name,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                key: const ValueKey('plan-rename-button'),
+                tooltip: '修改计划名称',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                iconSize: 20,
+                color: Colors.white70,
+                onPressed: () => PlanPage.renamePlan(context, ref, plan),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Text(
@@ -465,11 +564,12 @@ class _ActivePlanCard extends StatelessWidget {
             style: const TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 18),
-          LoadTrack(
-            value: progress.clamp(0, 1),
+          PlanProgressBar(
+            completed: finishedSessions,
+            total: plan.sessions.length,
             color: AppColors.plateBlue,
             trackColor: AppColors.darkSurfaceMuted,
-            segments: 10,
+            labelColor: Colors.white70,
           ),
           const SizedBox(height: 18),
           FilledButton(

@@ -113,11 +113,25 @@ class JournalDetailPage extends ConsumerWidget {
     WorkoutLog? workout,
   ) async {
     if (workout != null) {
-      await Navigator.of(context).push(
+      if (workout.exercises.isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('还没有动作，先添加动作吧')));
+        return;
+      }
+      final changed = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
-          builder: (context) => WorkoutCorrectionPage(workout: workout),
+          builder: (context) => WorkoutCorrectionPage(
+            workout: workout,
+            planExerciseNames:
+                session?.exercises
+                    .map((exercise) => exercise.name)
+                    .toList(growable: false) ??
+                const [],
+          ),
         ),
       );
+      if (changed == true) ref.invalidate(workoutByIdProvider(workout.id));
       return;
     }
     if (plan == null || session == null) return;
