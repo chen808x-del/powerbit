@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Build installers and APKs are distributed through GitHub Releases, not Git.
+/dist/*.apk
+/dist/*.exe
+/.git_backup*/
